@@ -1,0 +1,15 @@
+.vscode/
+.DS_Store
+node_modules/
+.vercel/
+
+.env
+.env.*
+!.env.example
+
+*.bak
+*.backup
+*.tmp
+*.swp
+*~
+npm-debug.log*

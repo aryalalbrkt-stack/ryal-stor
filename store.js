@@ -8,6 +8,8 @@
   const ORDERS_BADGE_KEY = 'ryali_orders_badge';
   const PHONE_ACCOUNT_KEY = 'ryali_phone_account';
   const CLIENT_SESSION_KEY = 'ryali_client_session';
+  const LANGUAGE_KEY = 'ryali_language';
+  const THEME_KEY = 'ryali_theme';
   const PRODUCTS_PAGE_SIZE = 24;
   const currency = new Intl.NumberFormat('ar-SA', { style: 'currency', currency: 'SAR' });
 
@@ -32,6 +34,7 @@
   let productsLoading = false;
   let categoryProductsLoading = false;
   let searchTimer = null;
+  let promoSwitchTimer = null;
   let currentSession = null;
   let customerProfile = null;
   let phoneAccount = loadPhoneAccount();
@@ -52,8 +55,8 @@
     promoVideo: document.getElementById('promoVideo'),
     ryaliPromoBelowSearch: document.getElementById('ryali-promo-below-search'),
     promoIconsStrip: document.getElementById('promo-icons-strip'),
-    promoBannersSlider: document.getElementById('promo-banners-slider'),
-    promoVideoBox: document.getElementById('promo-video-box'),
+    promoMediaFrame: document.getElementById('promo-media-frame'),
+    promoImagePlayer: document.getElementById('promo-image-player'),
     promoVideoPlayer: document.getElementById('promo-video-player'),
     categoriesList: document.getElementById('categoriesList'),
     allCategoriesGrid: document.getElementById('allCategoriesGrid'),
@@ -71,19 +74,13 @@
     viewOrderDetails: document.getElementById('view-order-details'),
     viewAuth: document.getElementById('view-auth'),
     viewProfile: document.getElementById('view-profile'),
-    emailAuthForm: document.getElementById('emailAuthForm'),
-    phoneAuthForm: document.getElementById('phoneAuthForm'),
-    authEmail: document.getElementById('authEmail'),
-    authPhone: document.getElementById('authPhone'),
-    countryCode: document.getElementById('countryCode'),
-    profileForm: document.getElementById('profileForm'),
-    profileFullName: document.getElementById('profileFullName'),
-    profilePhone: document.getElementById('profilePhone'),
-    profileEmail: document.getElementById('profileEmail'),
-    profileAddress: document.getElementById('profileAddress'),
+    viewCart: document.getElementById('view-cart'),
+    directAuthForm: document.getElementById('directAuthForm'),
+    authIdentity: document.getElementById('authIdentity'),
     profileAccountType: document.getElementById('profileAccountType'),
     profileAccountEmail: document.getElementById('profileAccountEmail'),
-    upgradeAccountBtn: document.getElementById('upgradeAccountBtn'),
+    languageSelect: document.getElementById('languageSelect'),
+    themeSelect: document.getElementById('themeSelect'),
     ordersList: document.getElementById('ordersList'),
     ordersEmpty: document.getElementById('ordersEmpty'),
     ordersBadge: document.getElementById('ordersBadge'),
@@ -97,7 +94,6 @@
     productsEyebrow: document.getElementById('productsEyebrow'),
     productsTitle: document.getElementById('productsTitle'),
     clearFiltersBtn: document.getElementById('clearFiltersBtn'),
-    cartDrawer: document.getElementById('cartDrawer'),
     cartItems: document.getElementById('cartItems'),
     cartEmpty: document.getElementById('cartEmpty'),
     cartFooter: document.getElementById('cartFooter'),
@@ -119,6 +115,106 @@
     return String(value ?? '').replace(/[&<>"']/g, char => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     })[char]);
+  }
+
+    const translations = {
+      ar: {
+        branch: 'فرع الدمام',
+        allCategories: 'عرض جميع الأقسام',
+        allCategoriesTitle: 'جميع الأقسام',
+        myOrders: 'طلباتي',
+        welcome: 'مرحباً بك',
+        login: 'تسجيل الدخول',
+        loginButton: 'دخول',
+        loginHint: 'أدخل البريد الإلكتروني أو رقم الجوال للدخول مباشرة.',
+        emailOrPhone: 'البريد الإلكتروني أو رقم الجوال',
+        identityPlaceholder: 'example@email.com أو 05XXXXXXXX',
+        profile: 'حسابي',
+        customerAccount: 'حساب عميل',
+        notSignedIn: 'غير مسجل',
+        language: 'اللغة',
+        theme: 'المظهر',
+        lightTheme: 'الوضع الفاتح',
+        darkTheme: 'الوضع الداكن',
+        viewOrders: 'عرض طلباتي',
+        logout: 'تسجيل الخروج',
+        home: 'الرئيسية',
+        categories: 'الأقسام',
+        cart: 'السلة',
+        account: 'حسابي',
+        currentOrder: 'طلبك الحالي',
+        cartItems: 'منتجات السلة'
+      },
+      en: {
+        branch: 'Dammam Branch',
+        allCategories: 'View all categories',
+        allCategoriesTitle: 'All Categories',
+        myOrders: 'My Orders',
+        welcome: 'Welcome',
+        login: 'Sign In',
+        loginButton: 'Sign In',
+        loginHint: 'Enter your email or phone number to sign in directly.',
+        emailOrPhone: 'Email or phone number',
+        identityPlaceholder: 'example@email.com or 05XXXXXXXX',
+        profile: 'My Account',
+        customerAccount: 'Customer Account',
+        notSignedIn: 'Not signed in',
+        language: 'Language',
+        theme: 'Appearance',
+        lightTheme: 'Light mode',
+        darkTheme: 'Dark mode',
+        viewOrders: 'View My Orders',
+        logout: 'Sign Out',
+        home: 'Home',
+        categories: 'Categories',
+        cart: 'Cart',
+        account: 'My Account',
+        currentOrder: 'Current Order',
+        cartItems: 'Cart Items'
+      }
+    };
+
+    function applyLanguage(language) {
+      const lang = language === 'en' ? 'en' : 'ar';
+      document.documentElement.lang = lang;
+      document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+      document.querySelectorAll('[data-i18n]').forEach(element => {
+        const key = element.dataset.i18n;
+        if (translations[lang][key]) element.textContent = translations[lang][key];
+      });
+      document.querySelectorAll('[data-i18n-placeholder]').forEach(element => {
+        const key = element.dataset.i18nPlaceholder;
+        if (translations[lang][key]) element.placeholder = translations[lang][key];
+      });
+      if (elements.languageSelect) elements.languageSelect.value = lang;
+      if (currentRoute === 'profile') loadCustomerProfile();
+    }
+
+    function applyTheme(theme) {
+      const value = theme === 'dark' ? 'dark' : 'light';
+      document.documentElement.dataset.theme = value;
+      if (elements.themeSelect) elements.themeSelect.value = value;
+    }
+
+    function applyPreferences() {
+      let language = 'ar';
+      let theme = 'light';
+      try {
+        language = localStorage.getItem(LANGUAGE_KEY) || 'ar';
+        theme = localStorage.getItem(THEME_KEY) || 'light';
+      } catch (error) {
+        console.error('[Store] تعذر قراءة تفضيلات العرض', error);
+      }
+      applyLanguage(language);
+      applyTheme(theme);
+    }
+
+    function savePreference(key, value) {
+      try {
+        localStorage.setItem(key, value);
+      } catch (error) {
+        reportError('savePreference', error, 'تعذر حفظ هذا الإعداد على هذا الجهاز.');
+      }
   }
 
   function toast(message, type = 'success') {
@@ -363,7 +459,6 @@
       return;
     }
 
-    const icons = [];
     const banners = [];
     const videos = [];
 
@@ -374,14 +469,7 @@
       const mediaType = promoMediaType(media);
       const isVideo = placement === 'video' || mediaType === 'video' || isVideoMedia(media, source);
 
-      if (placement === 'icon' || placement === 'icons' || mediaType === 'icon') {
-        icons.push({
-          ...media,
-          source,
-          iconSource: promoIconSource(media) || (!isVideo ? source : ''),
-          isVideo
-        });
-      } else if (
+      if (
         placement === 'video' ||
         placement === 'videos' ||
         (placement !== 'banner' && placement !== 'banners' && isVideo)
@@ -392,58 +480,37 @@
       }
     });
 
-    elements.ryaliPromoBelowSearch.classList.toggle('hidden', !banners.length && !videos.length);
+    clearTimeout(promoSwitchTimer);
     elements.promoIconsStrip.classList.add('hidden');
-    elements.promoBannersSlider.classList.toggle('hidden', !banners.length);
-    elements.promoVideoBox.classList.toggle('hidden', !videos.length);
+    elements.promoIconsStrip.innerHTML = '';
+    const image = banners[0];
+    const video = videos[0];
+    elements.ryaliPromoBelowSearch.classList.toggle('hidden', !image && !video);
+    elements.promoMediaFrame.classList.toggle('hidden', !image && !video);
 
-    elements.promoIconsStrip.innerHTML = icons.map((media, index) => `
-      <button type="button" class="promo-icon-button" data-promo-icon="${index}" aria-label="${esc(promoMediaLabel(media) || 'عرض ترويجي')}">
-        <span class="promo-icon-media">
-          ${media.iconSource
-            ? `<img src="${esc(media.iconSource)}" alt="" />`
-            : '<i class="fa-solid fa-film" aria-hidden="true"></i>'}
-          ${media.isVideo ? '<i class="fa-solid fa-play" aria-hidden="true"></i>' : ''}
-        </span>
-        ${promoMediaLabel(media) ? `<span class="promo-icon-label">${esc(promoMediaLabel(media))}</span>` : ''}
-      </button>
-    `).join('');
+    if (image) {
+      elements.promoImagePlayer.src = image.source;
+      elements.promoImagePlayer.alt = promoMediaLabel(image) || 'بنر ترويجي';
+    } else {
+      elements.promoImagePlayer.removeAttribute('src');
+      elements.promoImagePlayer.alt = '';
+    }
 
-    elements.promoBannersSlider.innerHTML = banners.map((media, index) => `
-      <article class="promo-banner-slide ${index === 0 ? 'active' : ''}" data-promo-banner="${index}">
-        <img src="${esc(media.source)}" alt="${esc(promoMediaLabel(media) || 'بنر ترويجي')}" />
-        ${promoMediaLabel(media) ? `<span>${esc(promoMediaLabel(media))}</span>` : ''}
-      </article>
-    `).join('');
-
-    elements.promoIconsStrip.querySelectorAll('[data-promo-icon]').forEach(button => {
-      button.addEventListener('click', () => {
-        const media = icons[Number(button.dataset.promoIcon)];
-        if (!media) return;
-        if (media.isVideo) {
-          openPromoVideoPreview(media.source);
-          return;
-        }
-        const index = findPromoBannerIndex(media, banners);
-        const banner = elements.promoBannersSlider.querySelector(`[data-promo-banner="${index}"]`);
-        if (!banner) return;
-        elements.promoBannersSlider.querySelectorAll('.promo-banner-slide').forEach(slide =>
-          slide.classList.toggle('active', slide === banner)
-        );
-        elements.promoBannersSlider.scrollTo({
-          left: banner.offsetLeft - elements.promoBannersSlider.offsetLeft,
-          behavior: 'smooth'
-        });
-      });
-    });
-
-    if (videos.length) {
-      elements.promoVideoPlayer.src = videos[0].source;
+    if (video) {
+      elements.promoVideoPlayer.src = video.source;
       elements.promoVideoPlayer.load();
-      playPromoVideoWithRetry(elements.promoVideoPlayer);
     } else {
       elements.promoVideoPlayer.removeAttribute('src');
       elements.promoVideoPlayer.load();
+    }
+
+    if (image) {
+      showPromoImage();
+      if (video) {
+        promoSwitchTimer = setTimeout(showPromoVideo, 3000);
+      }
+    } else if (video) {
+      showPromoVideo();
     }
   }
 
@@ -452,29 +519,43 @@
   }
 
   function clearPromoMedia() {
+    clearTimeout(promoSwitchTimer);
     elements.ryaliPromoBelowSearch.classList.add('hidden');
     elements.promoIconsStrip.classList.add('hidden');
-    elements.promoBannersSlider.classList.add('hidden');
-    elements.promoVideoBox.classList.add('hidden');
+    elements.promoMediaFrame.classList.add('hidden');
     elements.promoIconsStrip.innerHTML = '';
-    elements.promoBannersSlider.innerHTML = '';
+    elements.promoImagePlayer.removeAttribute('src');
     elements.promoVideoPlayer.pause();
     elements.promoVideoPlayer.removeAttribute('src');
     elements.promoVideoPlayer.load();
   }
 
-  function playPromoVideoWithRetry(video) {
-    if (!video) return;
-    const attempt = () => video.play().catch(() => {});
-    attempt();
+  function showPromoImage() {
+    clearTimeout(promoSwitchTimer);
+    elements.promoImagePlayer.classList.remove('hidden');
+    elements.promoVideoPlayer.classList.add('hidden');
+    elements.promoVideoPlayer.pause();
+  }
 
-    const retryOnce = () => {
-      attempt();
-      document.removeEventListener('touchstart', retryOnce);
-      window.removeEventListener('scroll', retryOnce);
-    };
-    document.addEventListener('touchstart', retryOnce, { once: true, passive: true });
-    window.addEventListener('scroll', retryOnce, { once: true, passive: true });
+  function showPromoVideo() {
+    clearTimeout(promoSwitchTimer);
+    if (!elements.promoVideoPlayer.src) return;
+    elements.promoImagePlayer.classList.add('hidden');
+    elements.promoVideoPlayer.classList.remove('hidden');
+    elements.promoVideoPlayer.currentTime = 0;
+    elements.promoVideoPlayer.play().catch(() => {
+      showPromoImage();
+      promoSwitchTimer = setTimeout(showPromoVideo, 3000);
+    });
+  }
+
+  function handlePromoVideoEnded() {
+    if (elements.promoImagePlayer.getAttribute('src')) {
+      showPromoImage();
+      promoSwitchTimer = setTimeout(showPromoVideo, 3000);
+    } else {
+      showPromoVideo();
+    }
   }
 
   function showSlide(index) {
@@ -814,25 +895,7 @@
   }
 
   function openCart() {
-    elements.cartDrawer.inert = false;
-    elements.cartDrawer.classList.remove('hidden');
-    elements.cartDrawer.setAttribute('aria-hidden', 'false');
-    setActiveNavigation('cart');
-    document.body.style.overflow = 'hidden';
-  }
-
-  function closeCart() {
-    const activeElement = document.activeElement;
-    if (activeElement instanceof HTMLElement && elements.cartDrawer.contains(activeElement)) {
-      activeElement.blur();
-    }
-    elements.cartDrawer.inert = true;
-    elements.cartDrawer.classList.add('hidden');
-    elements.cartDrawer.setAttribute('aria-hidden', 'true');
-    setActiveNavigation(currentRoute === 'category' || currentRoute === 'product'
-      ? 'categories'
-      : currentRoute);
-    document.body.style.overflow = '';
+    navigateTo('cart');
   }
 
   function openModal(modal) {
@@ -1115,175 +1178,78 @@
     if (customerProfile.phone) elements.checkoutForm.phone.value = customerProfile.phone;
   }
 
-  async function loadCustomerProfile() {
-    if (clientSession?.identityType === 'email') {
-      customerProfile = {
-        full_name: '',
-        phone: '',
-        email: clientSession.email,
-        default_address: ''
-      };
-      elements.profileAccountType.textContent = 'حساب عميل مسجّل';
-      elements.profileAccountEmail.textContent = clientSession.email;
-      elements.upgradeAccountBtn.classList.add('hidden');
-      elements.profileEmail.value = clientSession.email;
-      fillCheckoutFromProfile();
+  function loadCustomerProfile() {
+    const lang = document.documentElement.lang === 'en' ? 'en' : 'ar';
+    const labels = translations[lang];
+    if (!clientSession) {
+      elements.profileAccountType.textContent = labels.customerAccount;
+      elements.profileAccountEmail.textContent = labels.notSignedIn;
       return;
     }
-    if (!currentSession?.user?.id) return;
-    const anonymous = isAnonymousSession(currentSession);
-    const phoneLogin = Boolean(phoneAccount);
-    elements.profileAccountType.textContent = phoneLogin
-      ? 'حساب عميل برقم الجوال'
-      : anonymous
-        ? 'حساب زائر'
-        : 'حساب عميل مسجّل';
-    elements.profileAccountEmail.textContent = currentSession.user.email ||
-      phoneAccount?.phone || currentSession.user.phone || 'لا توجد بيانات تواصل';
-    elements.upgradeAccountBtn.classList.toggle('hidden', !anonymous || phoneLogin);
-    if (phoneLogin) {
-      customerProfile = phoneAccount;
-      elements.profileFullName.value = phoneAccount.full_name || '';
-      elements.profilePhone.value = phoneAccount.phone || '';
-      elements.profileEmail.value = phoneAccount.email || '';
-      elements.profileAddress.value = phoneAccount.default_address || '';
-      fillCheckoutFromProfile();
-      return;
-    }
-    try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('full_name, phone, email, default_address')
-        .eq('id', currentSession.user.id)
-        .maybeSingle();
-      if (error) throw error;
-      customerProfile = data || null;
-      elements.profileFullName.value = data?.full_name || '';
-      elements.profilePhone.value = data?.phone || '';
-      elements.profileEmail.value = data?.email || currentSession.user.email || '';
-      elements.profileAddress.value = data?.default_address || '';
-      fillCheckoutFromProfile();
-    } catch (error) {
-      reportError('loadCustomerProfile', error, 'تعذر تحميل بيانات الملف الشخصي.');
-    }
-  }
-
-  async function saveCustomerProfile(event) {
-    event.preventDefault();
-    if (!currentSession?.user?.id) {
-      toast('يرجى تسجيل الدخول أولاً.', 'error');
-      return;
-    }
-    const payload = {
-      id: currentSession.user.id,
-      full_name: elements.profileFullName.value.trim(),
-      phone: elements.profilePhone.value.trim(),
-      email: elements.profileEmail.value.trim(),
-      default_address: elements.profileAddress.value.trim()
+    const identity = clientSession.email || clientSession.phone || phoneAccount?.phone || '';
+    const name = clientSession.name || clientSession.full_name || '';
+    elements.profileAccountType.textContent = name || (clientSession.identityType === 'phone'
+      ? (lang === 'en' ? 'Customer Account by Phone' : 'حساب عميل برقم الجوال')
+      : labels.customerAccount);
+    elements.profileAccountEmail.textContent = identity || (lang === 'en'
+      ? 'No contact details'
+      : 'لا توجد بيانات تواصل');
+    customerProfile = {
+      full_name: name,
+      phone: clientSession.phone || phoneAccount?.phone || '',
+      email: clientSession.email || '',
+      default_address: ''
     };
-    if (phoneAccount) {
-      phoneAccount = payload;
-      try {
-        localStorage.setItem(PHONE_ACCOUNT_KEY, JSON.stringify(payload));
-      } catch (error) {
-        reportError('savePhoneProfile', error, 'تعذر حفظ بيانات الجوال على هذا الجهاز.');
-        return;
-      }
-      customerProfile = payload;
-      fillCheckoutFromProfile();
-      showToast('تم حفظ بيانات العميل بنجاح.');
+    fillCheckoutFromProfile();
+  }
+
+  function signInDirect() {
+    const identity = elements.authIdentity.value.trim();
+    if (!identity) {
+      showToast('يرجى إدخال البريد الإلكتروني أو رقم الجوال.', 'error');
       return;
     }
-    try {
-      const { error } = await supabase.from('profiles').upsert(payload, { onConflict: 'id' });
-      if (error) throw error;
-      customerProfile = payload;
-      fillCheckoutFromProfile();
-      toast('تم حفظ بيانات العميل بنجاح.');
-    } catch (error) {
-      reportError('saveCustomerProfile', error, 'تعذر حفظ بيانات الملف الشخصي.');
-    }
-  }
 
-  async function signInWithEmail() {
-    try {
-      const email = elements.authEmail.value.trim();
-      if (!email) {
-        showToast('يرجى إدخال البريد الإلكتروني.', 'error');
-        return;
-      }
-      const { error } = await supabase.auth.signInWithOtp({
-        email,
-        options: { emailRedirectTo: `${location.origin}${location.pathname}#profile` }
-      });
-      if (error) throw error;
-      saveClientSession({ identityType: 'email', email, isGuest: false });
-      showToast('تم إرسال رابط تسجيل الدخول إلى بريدك الإلكتروني.');
-    } catch (error) {
-      reportError('signInWithEmail', error, 'تعذر إرسال رابط تسجيل الدخول. تحقق من البريد الإلكتروني.');
-    }
-  }
-
-  async function signInWithPhone() {
-    try {
-      const countryCode = elements.countryCode.value;
-      const localPhone = elements.authPhone.value.trim().replace(/[^\d]/g, '');
-      const nationalPhone = localPhone.replace(/^0+/, '');
-      const phone = `${countryCode}${nationalPhone}`;
-      if (!nationalPhone || !/^\+[1-9]\d{7,14}$/.test(phone)) {
-        showToast('أدخل رقم الجوال بشكل صحيح مثل 05XXXXXXXX.', 'error');
-        return;
-      }
-      if (!supabase) throw new Error('عميل Supabase غير مهيأ.');
-      try {
-        const { data, error } = await supabase.auth.signInAnonymously();
-        if (error) throw error;
-        currentSession = data.session;
-      } catch (error) {
-        console.error('[Store] تعذر إنشاء جلسة Supabase للجوال', error);
-      }
-      savePhoneAccount(phone);
-      saveClientSession({ identityType: 'phone', phone, isGuest: false });
-      showToast('تم تسجيل الدخول برقم الجوال.');
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identity)) {
+      saveClientSession({ identityType: 'email', email: identity, isGuest: false });
+      showToast('تم تسجيل الدخول بنجاح.');
       navigateTo('profile');
-    } catch (error) {
-      reportError('signInWithPhone', error, 'تعذر تسجيل الدخول برقم الجوال.');
+      return;
     }
-  }
 
-  async function signInAsGuest() {
-    try {
-      saveClientSession({ identityType: 'guest', isGuest: true });
-      const { data, error } = await supabase.auth.signInAnonymously();
-      if (error) throw error;
-      currentSession = data.session;
-      toast('تم الدخول كزائر.');
-      navigateTo('profile');
-    } catch (error) {
-      reportError('signInAsGuest', error, 'تعذر تسجيل الدخول كزائر. يمكنك متابعة التصفح كزائر محلي.');
-      saveClientSession({ identityType: 'guest', isGuest: true });
-      navigateTo('home');
+    const digits = identity.replace(/[^\d]/g, '');
+    const localDigits = digits.replace(/^0+/, '');
+    const phone = digits.startsWith('966') ? `+${digits}` : `+966${localDigits}`;
+    if (!/^\+9665\d{8}$/.test(phone)) {
+      showToast('أدخل بريدًا إلكترونيًا صحيحًا أو رقم جوال سعودي مثل 05XXXXXXXX.', 'error');
+      return;
     }
+    savePhoneAccount(phone);
+    saveClientSession({ identityType: 'phone', phone, isGuest: false });
+    showToast('تم تسجيل الدخول بنجاح.');
+    navigateTo('profile');
   }
 
   async function signOutCustomer() {
+    currentSession = null;
+    customerProfile = null;
+    phoneAccount = null;
+    clearClientSession();
     try {
-      const { error } = await supabase.auth.signOut();
-      if (error) throw error;
-      currentSession = null;
-      customerProfile = null;
-      phoneAccount = null;
-      clearClientSession();
-      try {
-        localStorage.removeItem(PHONE_ACCOUNT_KEY);
-      } catch (error) {
-        console.error('[Store] تعذر حذف حساب الجوال المحلي', error);
-      }
-      toast('تم تسجيل الخروج.');
-      navigateTo('auth');
+      localStorage.removeItem(PHONE_ACCOUNT_KEY);
     } catch (error) {
-      reportError('signOutCustomer', error, 'تعذر تسجيل الخروج.');
+      console.error('[Store] تعذر حذف حساب الجوال المحلي', error);
     }
+    if (supabase) {
+      try {
+        const { error } = await supabase.auth.signOut();
+        if (error) throw error;
+      } catch (error) {
+        reportError('signOutCustomer', error, 'تم تسجيل الخروج محلياً، لكن تعذر إنهاء جلسة Supabase.');
+      }
+    }
+    toast('تم تسجيل الخروج.');
+    navigateTo('auth');
   }
 
   function orderStatusMeta(status) {
@@ -1574,6 +1540,7 @@
     elements.viewOrderDetails.classList.toggle('hidden', route !== 'order-details');
     elements.viewAuth.classList.toggle('hidden', route !== 'auth');
     elements.viewProfile.classList.toggle('hidden', route !== 'profile');
+    elements.viewCart.classList.toggle('hidden', route !== 'cart');
     const activeRoute = route === 'category' || route === 'product'
       ? 'categories'
       : route === 'auth' || route === 'profile'
@@ -1623,9 +1590,10 @@
       else showView('auth');
     } else if (route === 'profile') {
       showView('profile');
-      ensureSupabaseSession()
-        .then(loadCustomerProfile)
-        .catch(error => reportError('applyProfileRoute', error, 'تعذر تحميل الحساب. يرجى تسجيل الدخول مجدداً.'));
+      loadCustomerProfile();
+    } else if (route === 'cart') {
+      showView('cart');
+      renderCart();
     } else if (route === 'account') {
       if (clientSession) navigateTo('profile');
       else navigateTo('auth');
@@ -1697,11 +1665,9 @@
     }
     if (!isRegisteredClient()) {
       showToast('يجب تسجيل الدخول أولاً لإتمام الطلب. تم الاحتفاظ بمحتويات السلة.', 'error');
-      closeCart();
       navigateTo('auth');
       return;
     }
-    closeCart();
     fillCheckoutFromProfile();
     elements.checkoutTotal.textContent = formatMoney(cartTotal());
     setPickupMinimum();
@@ -1834,26 +1800,18 @@
       loadProductsPage(true);
     });
     document.getElementById('viewAllCategoriesBtn').addEventListener('click', () => navigateTo('categories'));
-    document.querySelectorAll('[data-auth-tab]').forEach(button =>
-      button.addEventListener('click', () => {
-        document.querySelectorAll('[data-auth-tab]').forEach(tab =>
-          tab.classList.toggle('active', tab === button)
-        );
-        elements.emailAuthForm.classList.toggle('hidden', button.dataset.authTab !== 'email');
-        elements.phoneAuthForm.classList.toggle('hidden', button.dataset.authTab !== 'phone');
-      })
-    );
-    elements.emailAuthForm.addEventListener('submit', event => {
+    elements.directAuthForm.addEventListener('submit', event => {
       event.preventDefault();
-      signInWithEmail();
+      signInDirect();
     });
-    elements.phoneAuthForm.addEventListener('submit', event => {
-      event.preventDefault();
-      signInWithPhone();
+    elements.languageSelect.addEventListener('change', () => {
+      applyLanguage(elements.languageSelect.value);
+      savePreference(LANGUAGE_KEY, elements.languageSelect.value);
     });
-    document.getElementById('guestSignInBtn').addEventListener('click', signInAsGuest);
-    elements.profileForm.addEventListener('submit', saveCustomerProfile);
-    elements.upgradeAccountBtn.addEventListener('click', () => navigateTo('auth'));
+    elements.themeSelect.addEventListener('change', () => {
+      applyTheme(elements.themeSelect.value);
+      savePreference(THEME_KEY, elements.themeSelect.value);
+    });
     document.getElementById('viewMyOrdersBtn').addEventListener('click', () => navigateTo('orders'));
     document.getElementById('signOutBtn').addEventListener('click', signOutCustomer);
     document.getElementById('browseProductsBtn').addEventListener('click', () => navigateTo('home'));
@@ -1878,15 +1836,10 @@
       else navigateTo('home');
     });
     document.querySelectorAll('[data-nav-route]').forEach(button =>
-      button.addEventListener('click', () => {
-        if (button.dataset.navRoute !== 'cart') navigateTo(button.dataset.navRoute);
-      })
+      button.addEventListener('click', () => navigateTo(button.dataset.navRoute))
     );
     elements.openCartBtn.addEventListener('click', openCart);
     elements.mobileCartBtn.addEventListener('click', openCart);
-    document.querySelectorAll('[data-close-drawer]').forEach(button =>
-      button.addEventListener('click', closeCart)
-    );
     document.querySelectorAll('[data-close-modal]').forEach(button =>
       button.addEventListener('click', () => closeModal(elements.checkoutModal))
     );
@@ -1903,10 +1856,16 @@
     elements.checkoutForm.addEventListener('submit', submitOrder);
     elements.loadMoreProductsBtn.addEventListener('click', () => loadProductsPage(false));
     elements.loadMoreCategoryProductsBtn.addEventListener('click', () => loadCategoryProductsPage(false));
+    elements.promoVideoPlayer.addEventListener('ended', handlePromoVideoEnded);
+    elements.promoVideoPlayer.addEventListener('error', () => {
+      showPromoImage();
+      promoSwitchTimer = setTimeout(showPromoVideo, 3000);
+    });
     window.addEventListener('hashchange', applyRoute);
   }
 
   function initialize() {
+    applyPreferences();
     renderDesign();
     renderCart();
     loadOrdersBadge();

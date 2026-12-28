@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ريال البركة - فرع الدمام</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <link rel="stylesheet" href="store.css" />
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0F3D2E" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="ريال البركة" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <script src="./config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <header class="store-header">
+    <a class="brand" href="#home" aria-label="الصفحة الرئيسية">
+      <span id="storeLogo" class="brand-logo"><i class="fa-solid fa-store"></i></span>
+      <span class="brand-copy">
+        <strong id="storeName">ريال البركة</strong>
+        <small data-i18n="branch">فرع الدمام</small>
+      </span>
+    </a>
+    <form id="searchForm" class="store-search" role="search">
+      <i class="fa-solid fa-magnifying-glass"></i>
+      <input id="searchInput" type="search" placeholder="ابحث عن منتج..." autocomplete="off" />
+    </form>
+    <button id="openCartBtn" class="cart-button" type="button" aria-label="فتح سلة التسوق">
+      <i class="fa-solid fa-bag-shopping"></i>
+      <span id="cartCount" class="cart-count">0</span>
+    </button>
+  </header>
+
+  <main class="store-main">
+    <section id="view-home" class="store-view">
+      <section id="ryali-promo-below-search" class="ryali-promo-below-search hidden" dir="rtl" aria-label="العروض الترويجية">
+        <div id="promo-icons-strip" class="promo-icons-strip hidden" aria-label="قصص ترويجية"></div>
+        <div id="promo-media-frame" class="promo-media-frame hidden" aria-label="العرض الترويجي">
+          <img id="promo-image-player" alt="" />
+          <video id="promo-video-player" muted playsinline disablePictureInPicture controlsList="nodownload noplaybackrate noremoteplayback"></video>
+        </div>
+      </section>
+
+      <section class="section-block">
+        <div class="section-heading">
+          <div>
+            <span class="eyebrow">تسوّق حسب القسم</span>
+            <h1>الأقسام</h1>
+          </div>
+          <button id="viewAllCategoriesBtn" class="text-button" type="button" data-i18n="allCategories">عرض جميع الأقسام</button>
+        </div>
+        <div id="categoriesList" class="categories-strip" aria-live="polite"></div>
+      </section>
+
+      <section class="section-block products-section">
+        <div class="section-heading">
+          <div>
+            <span id="productsEyebrow" class="eyebrow">كل المنتجات</span>
+            <h2 id="productsTitle">المنتجات المتوفرة</h2>
+          </div>
+          <button id="clearFiltersBtn" class="text-button hidden" type="button">عرض الكل</button>
+        </div>
+        <div id="productsGrid" class="products-grid" aria-live="polite"></div>
+        <div id="productsLoading" class="loading-status hidden">جاري تحميل المنتجات...</div>
+        <button id="loadMoreProductsBtn" class="secondary-button load-more-button hidden" type="button">عرض المزيد</button>
+        <div id="productsEmpty" class="empty-state hidden">
+          <i class="fa-solid fa-box-open"></i>
+          <strong>لا توجد منتجات مطابقة</strong>
+          <span>جرّب البحث أو اختر قسماً آخر.</span>
+        </div>
+      </section>
+    </section>
+
+    <section id="view-categories" class="store-view hidden">
+      <div class="page-head">
+        <div>
+          <span class="eyebrow">تسوّق حسب القسم</span>
+          <h1 data-i18n="allCategoriesTitle">جميع الأقسام</h1>
+        </div>
+      </div>
+      <div id="allCategoriesGrid" class="all-categories-grid" aria-live="polite"></div>
+    </section>
+
+    <section id="view-category" class="store-view hidden">
+      <div class="page-head page-head-with-back">
+        <button id="categoryBackBtn" class="back-button" type="button"><i class="fa-solid fa-arrow-right"></i> رجوع</button>
+        <div>
+          <span class="eyebrow">منتجات القسم</span>
+          <h1 id="categoryPageTitle">القسم</h1>
+        </div>
+      </div>
+      <div id="categoryProductsGrid" class="products-grid" aria-live="polite"></div>
+      <div id="categoryProductsLoading" class="loading-status hidden">جاري تحميل المنتجات...</div>
+      <button id="loadMoreCategoryProductsBtn" class="secondary-button load-more-button hidden" type="button">عرض المزيد</button>
+      <div id="categoryProductsEmpty" class="empty-state hidden">
+        <i class="fa-solid fa-box-open"></i>
+        <strong>لا توجد منتجات في هذا القسم</strong>
+      </div>
+    </section>
+
+    <section id="view-product" class="store-view hidden">
+      <div class="page-head page-head-with-back">
+        <button id="productBackBtn" class="back-button" type="button"><i class="fa-solid fa-arrow-right"></i> رجوع</button>
+        <div>
+          <span class="eyebrow">تفاصيل المنتج</span>
+          <h1>تفاصيل المنتج</h1>
+        </div>
+      </div>
+      <div id="productPageDetail" class="product-page-detail"></div>
+    </section>
+
+    <section id="view-orders" class="store-view hidden">
+      <div class="page-head orders-page-head">
+        <div>
+          <span class="eyebrow">متابعة الطلبات</span>
+          <h1 data-i18n="myOrders">طلباتي</h1>
+        </div>
+        <button id="refreshOrdersBtn" class="back-button" type="button">
+          <i class="fa-solid fa-rotate"></i> تحديث
+        </button>
+      </div>
+      <div id="ordersFilters" class="orders-filters" aria-label="فلترة الطلبات حسب الحالة">
+        <button type="button" data-order-status="all" class="active">الكل</button>
+        <button type="button" data-order-status="new">جديد</button>
+        <button type="button" data-order-status="preparing">قيد التجهيز</button>
+        <button type="button" data-order-status="ready">جاهز</button>
+        <button type="button" data-order-status="completed">مكتمل</button>
+        <button type="button" data-order-status="cancelled">ملغي</button>
+      </div>
+      <div id="ordersList" class="orders-list" aria-live="polite"></div>
+      <div id="ordersEmpty" class="empty-state hidden">
+        <i class="fa-solid fa-clipboard-list"></i>
+        <strong>لا توجد طلبات حالياً</strong>
+        <span>بعد تأكيد طلبك ستظهر تفاصيله هنا.</span>
+        <button id="browseProductsBtn" class="primary-button" type="button">تصفح المنتجات</button>
+      </div>
+    </section>
+
+    <section id="view-order-details" class="store-view hidden">
+      <div class="page-head page-head-with-back">
+        <button id="orderDetailsBackBtn" class="back-button" type="button">
+          <i class="fa-solid fa-arrow-right"></i> رجوع إلى طلباتي
+        </button>
+        <div>
+          <span class="eyebrow">تفاصيل الطلب</span>
+          <h1>متابعة الطلب</h1>
+        </div>
+      </div>
+      <div id="orderDetailsPage" class="order-details-page" aria-live="polite"></div>
+    </section>
+
+    <section id="view-auth" class="store-view hidden">
+      <div class="auth-page-card">
+        <div class="auth-page-heading">
+          <span class="auth-icon"><i class="fa-solid fa-user"></i></span>
+          <div>
+            <span class="eyebrow" data-i18n="welcome">مرحباً بك</span>
+              <h1 data-i18n="login">تسجيل الدخول</h1>
+              <p data-i18n="loginHint">أدخل البريد الإلكتروني أو رقم الجوال للدخول مباشرة.</p>
+          </div>
+        </div>
+        <form id="directAuthForm" class="auth-form">
+          <label>
+            <span data-i18n="emailOrPhone">البريد الإلكتروني أو رقم الجوال</span>
+            <input id="authIdentity" type="text" autocomplete="username" data-i18n-placeholder="identityPlaceholder" placeholder="example@email.com أو 05XXXXXXXX" required />
+          </label>
+          <button id="directSignInBtn" class="primary-button" type="submit" data-i18n="loginButton">دخول</button>
+        </form>
+      </div>
+    </section>
+
+    <section id="view-profile" class="store-view hidden">
+      <div class="page-head">
+        <div>
+          <span class="eyebrow">إعدادات الحساب</span>
+          <h1 data-i18n="profile">حسابي</h1>
+        </div>
+      </div>
+      <div class="profile-layout">
+        <article class="profile-summary">
+          <span id="profileIcon" class="profile-icon"><i class="fa-solid fa-user"></i></span>
+          <div>
+            <strong id="profileAccountType">حساب عميل</strong>
+            <small id="profileAccountEmail">غير مسجل</small>
+          </div>
+        </article>
+        <div class="profile-settings">
+          <label>
+            <span data-i18n="language">اللغة</span>
+            <select id="languageSelect">
+              <option value="ar">العربية</option>
+              <option value="en">English</option>
+            </select>
+          </label>
+          <label>
+            <span data-i18n="theme">المظهر</span>
+            <select id="themeSelect">
+              <option value="light" data-i18n="lightTheme">الوضع الفاتح</option>
+              <option value="dark" data-i18n="darkTheme">الوضع الداكن</option>
+            </select>
+          </label>
+        </div>
+        <div class="profile-actions">
+          <button id="viewMyOrdersBtn" class="secondary-button" type="button"><i class="fa-solid fa-clipboard-list"></i> <span data-i18n="viewOrders">عرض طلباتي</span></button>
+          <button id="signOutBtn" class="danger-button" type="button"><i class="fa-solid fa-arrow-right-from-bracket"></i> <span data-i18n="logout">تسجيل الخروج</span></button>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-cart" class="store-view hidden">
+      <div class="page-head">
+        <div>
+          <span class="eyebrow" data-i18n="currentOrder">طلبك الحالي</span>
+          <h1 id="cartTitle" data-i18n="cart">سلة التسوق</h1>
+        </div>
+      </div>
+      <div class="cart-page">
+        <div class="cart-page-head">
+          <strong data-i18n="cartItems">منتجات السلة</strong>
+        </div>
+        <div id="cartItems" class="cart-items"></div>
+        <div id="cartEmpty" class="empty-state cart-empty hidden">
+          <i class="fa-solid fa-bag-shopping"></i>
+          <strong>السلة فارغة</strong>
+          <span>أضف بعض المنتجات للبدء.</span>
+        </div>
+        <div id="cartFooter" class="cart-footer">
+          <div class="cart-total"><span>الإجمالي</span><strong id="cartTotal">0.00 ر.س</strong></div>
+          <button id="goCheckoutBtn" class="primary-button" type="button">إتمام الطلب</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="mobile-nav" aria-label="التنقل الرئيسي">
+    <button type="button" data-nav-route="home" class="active"><i class="fa-solid fa-house"></i><span data-i18n="home">الرئيسية</span></button>
+    <button type="button" data-nav-route="categories"><i class="fa-solid fa-layer-group"></i><span data-i18n="categories">الأقسام</span></button>
+    <button type="button" data-nav-route="orders">
+      <i class="fa-solid fa-clipboard-list"></i><span data-i18n="myOrders">طلباتي</span>
+      <b id="ordersBadge" class="orders-badge hidden">!</b>
+    </button>
+    <button id="mobileCartBtn" type="button" data-nav-route="cart"><i class="fa-solid fa-bag-shopping"></i><span data-i18n="cart">السلة</span><b id="mobileCartCount">0</b></button>
+    <button type="button" data-nav-route="account"><i class="fa-solid fa-user"></i><span data-i18n="account">حسابي</span></button>
+  </nav>
+
+  <div id="checkoutModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="checkoutTitle">
+    <div class="modal-backdrop" data-close-modal="checkout"></div>
+    <article class="modal-card checkout-card">
+      <button class="modal-close" type="button" data-close-modal="checkout" aria-label="إغلاق"><i class="fa-solid fa-xmark"></i></button>
+      <div class="modal-heading">
+        <span class="eyebrow">آخر خطوة</span>
+        <h2 id="checkoutTitle">إتمام الطلب</h2>
+        <p>أدخل بيانات الاستلام وسنبدأ تجهيز طلبك.</p>
+      </div>
+      <form id="checkoutForm" class="checkout-form">
+        <label>
+          <span>اسم العميل <b>*</b></span>
+          <input id="customerName" name="customer_name" type="text" autocomplete="name" required />
+        </label>
+        <label>
+          <span>رقم الجوال <b>*</b></span>
+          <input id="customerPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel" required />
+        </label>
+        <label>
+          <span>وقت الاستلام <b>*</b></span>
+          <input id="pickupTime" name="pickup_time" type="datetime-local" required />
+        </label>
+        <label>
+          <span>ملاحظات</span>
+          <textarea id="customerNotes" name="notes" rows="3" placeholder="مثال: تفاصيل إضافية عن الطلب"></textarea>
+        </label>
+        <div class="checkout-summary">
+          <span>إجمالي الطلب</span>
+          <strong id="checkoutTotal">0.00 ر.س</strong>
+        </div>
+        <button id="submitOrderBtn" class="primary-button" type="submit">
+          <i class="fa-solid fa-check"></i> تأكيد الطلب
+        </button>
+      </form>
+    </article>
+  </div>
+
+  <div id="whatsappConfirmModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="whatsappConfirmTitle">
+    <div class="modal-backdrop" data-close-whatsapp></div>
+    <article class="modal-card whatsapp-confirm-card">
+      <button class="modal-close" type="button" data-close-whatsapp aria-label="إغلاق"><i class="fa-solid fa-xmark"></i></button>
+      <div class="modal-heading">
+        <span class="eyebrow">تم حفظ الطلب</span>
+        <h2 id="whatsappConfirmTitle">تم حفظ طلبك بنجاح</h2>
+        <p>هل تريد إرسال الطلب عبر واتساب؟</p>
+      </div>
+      <div class="whatsapp-confirm-actions">
+        <a id="whatsappConfirmLink" class="primary-button" href="#" target="_blank" rel="noopener">موافق</a>
+        <button id="whatsappDeclineBtn" class="secondary-button" type="button" data-close-whatsapp>لا</button>
+      </div>
+    </article>
+  </div>
+
+  <div id="cancelOrderModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="cancelOrderTitle">
+    <div class="modal-backdrop" data-close-cancel></div>
+    <article class="modal-card cancel-order-card">
+      <button class="modal-close" type="button" data-close-cancel aria-label="إغلاق"><i class="fa-solid fa-xmark"></i></button>
+      <div class="modal-heading">
+        <span class="cancel-order-icon"><i class="fa-solid fa-trash-can"></i></span>
+        <h2 id="cancelOrderTitle">هل أنت متأكد من رغبتك في إلغاء هذا الطلب؟</h2>
+        <p>بعد تأكيد الإلغاء لن تتمكن من إعادته إلى حالة التجهيز.</p>
+      </div>
+      <div class="cancel-order-actions">
+        <button id="confirmCancelOrderBtn" class="danger-button" type="button">
+          <i class="fa-solid fa-check"></i> تأكيد الإلغاء
+        </button>
+        <button id="declineCancelOrderBtn" class="secondary-button" type="button" data-close-cancel>تراجع</button>
+      </div>
+    </article>
+  </div>
+
+  <script src="store.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js', { scope: './' })
+          .catch((error) => console.error('تعذر تسجيل Service Worker:', error));
+      });
+    }
+  </script>
+</body>
+</html>
