@@ -23,6 +23,7 @@
   let carouselTimer = null;
   let orderStatusFilter = 'all';
   let customerOrders = [];
+  let currentOrderId = '';
   let categoryProducts = [];
   let productsPage = 0;
   let categoryProductsPage = 0;
@@ -49,6 +50,11 @@
     promoSection: document.getElementById('promoSection'),
     promoCarousel: document.getElementById('promoCarousel'),
     promoVideo: document.getElementById('promoVideo'),
+    ryaliPromoBelowSearch: document.getElementById('ryali-promo-below-search'),
+    promoIconsStrip: document.getElementById('promo-icons-strip'),
+    promoBannersSlider: document.getElementById('promo-banners-slider'),
+    promoVideoBox: document.getElementById('promo-video-box'),
+    promoVideoPlayer: document.getElementById('promo-video-player'),
     categoriesList: document.getElementById('categoriesList'),
     allCategoriesGrid: document.getElementById('allCategoriesGrid'),
     categoryProductsGrid: document.getElementById('categoryProductsGrid'),
@@ -62,6 +68,7 @@
     viewCategory: document.getElementById('view-category'),
     viewProduct: document.getElementById('view-product'),
     viewOrders: document.getElementById('view-orders'),
+    viewOrderDetails: document.getElementById('view-order-details'),
     viewAuth: document.getElementById('view-auth'),
     viewProfile: document.getElementById('view-profile'),
     emailAuthForm: document.getElementById('emailAuthForm'),
@@ -80,6 +87,7 @@
     ordersList: document.getElementById('ordersList'),
     ordersEmpty: document.getElementById('ordersEmpty'),
     ordersBadge: document.getElementById('ordersBadge'),
+    orderDetailsPage: document.getElementById('orderDetailsPage'),
     refreshOrdersBtn: document.getElementById('refreshOrdersBtn'),
     browseProductsBtn: document.getElementById('browseProductsBtn'),
     productsGrid: document.getElementById('productsGrid'),
@@ -96,6 +104,11 @@
     cartTotal: document.getElementById('cartTotal'),
     goCheckoutBtn: document.getElementById('goCheckoutBtn'),
     checkoutModal: document.getElementById('checkoutModal'),
+    whatsappConfirmModal: document.getElementById('whatsappConfirmModal'),
+    whatsappConfirmLink: document.getElementById('whatsappConfirmLink'),
+    whatsappDeclineBtn: document.getElementById('whatsappDeclineBtn'),
+    cancelOrderModal: document.getElementById('cancelOrderModal'),
+    confirmCancelOrderBtn: document.getElementById('confirmCancelOrderBtn'),
     checkoutForm: document.getElementById('checkoutForm'),
     checkoutTotal: document.getElementById('checkoutTotal'),
     submitOrderBtn: document.getElementById('submitOrderBtn'),
@@ -153,6 +166,56 @@
     return media?.url || media?.dataUrl || media?.previewUrl || '';
   }
 
+  function resolvePromoMediaUrl(row) {
+    if (row?.media_url) return row.media_url;
+    if (!row?.storage_path) return '';
+
+    const { data } = supabase.storage
+      .from('product-images')
+      .getPublicUrl(row.storage_path);
+    return data?.publicUrl || '';
+  }
+
+  function isVideoMedia(media, source) {
+    const type = String(media?.media_type || '').toLowerCase();
+    if (type.includes('video')) return true;
+    return /\.(mp4|webm|ogg|mov)(?:$|[?#])/i.test(source);
+  }
+
+  function renderPromo(bannerSources, videoSource, name) {
+    if (!elements.promoCarousel || !elements.promoVideo || !elements.promoSection) return;
+    elements.promoCarousel.innerHTML = '';
+    clearInterval(carouselTimer);
+    if (bannerSources.length) {
+      elements.promoCarousel.innerHTML = bannerSources.map((banner, index) => `
+        <div class="promo-slide ${index === 0 ? 'active' : ''}">
+          <img src="${esc(banner.src)}" alt="${esc(banner.text || name)}" />
+          ${banner.text ? `<span>${esc(banner.text)}</span>` : ''}
+        </div>
+      `).join('') + `<div class="promo-dots">${bannerSources.map((_, index) =>
+        `<button type="button" class="${index === 0 ? 'active' : ''}" data-slide="${index}" aria-label="عرض البنر ${index + 1}"></button>`
+      ).join('')}</div>`;
+      elements.promoCarousel.querySelectorAll('[data-slide]').forEach(button =>
+        button.addEventListener('click', () => showSlide(Number(button.dataset.slide)))
+      );
+      if (bannerSources.length > 1) {
+        carouselTimer = setInterval(() => {
+          const current = Number(elements.promoCarousel.querySelector('.promo-slide.active')?.dataset.slide || 0);
+          showSlide((current + 1) % bannerSources.length);
+        }, 4500);
+      }
+    }
+
+    if (videoSource) {
+      elements.promoVideo.src = videoSource;
+      elements.promoVideo.classList.remove('hidden');
+    } else {
+      elements.promoVideo.removeAttribute('src');
+      elements.promoVideo.classList.add('hidden');
+    }
+    elements.promoSection.classList.toggle('hidden', !bannerSources.length && !videoSource);
+  }
+
   function loadDesign() {
     try {
       const design = JSON.parse(localStorage.getItem(DESIGN_KEY) || '{}');
@@ -184,38 +247,234 @@
     const bannerSources = design.banners
       .map(banner => ({ src: mediaSource(banner), text: banner.text || '' }))
       .filter(banner => banner.src);
+    renderPromo(bannerSources, mediaSource(design.video), design.name);
+  }
 
-    elements.promoCarousel.innerHTML = '';
-    clearInterval(carouselTimer);
-    if (bannerSources.length) {
-      elements.promoCarousel.innerHTML = bannerSources.map((banner, index) => `
-        <div class="promo-slide ${index === 0 ? 'active' : ''}">
-          <img src="${esc(banner.src)}" alt="${esc(banner.text || design.name)}" />
-          ${banner.text ? `<span>${esc(banner.text)}</span>` : ''}
-        </div>
-      `).join('') + `<div class="promo-dots">${bannerSources.map((_, index) =>
-        `<button type="button" class="${index === 0 ? 'active' : ''}" data-slide="${index}" aria-label="عرض البنر ${index + 1}"></button>`
-      ).join('')}</div>`;
-      elements.promoCarousel.querySelectorAll('[data-slide]').forEach(button =>
-        button.addEventListener('click', () => showSlide(Number(button.dataset.slide)))
-      );
-      if (bannerSources.length > 1) {
-        carouselTimer = setInterval(() => {
-          const current = Number(elements.promoCarousel.querySelector('.promo-slide.active')?.dataset.slide || 0);
-          showSlide((current + 1) % bannerSources.length);
-        }, 4500);
+  async function loadPromoMedia() {
+    if (!supabase) return;
+
+    try {
+      const { data, error } = await supabase
+        .schema('public')
+        .from('promo_media')
+        .select('*')
+        .eq('is_active', true)
+        .order('sort_order', { ascending: true });
+      if (error) throw error;
+
+      const rows = data || [];
+      if (currentRoute !== 'home') return;
+      const bannerSources = [];
+      let videoSource = '';
+      rows.forEach(media => {
+        const source = resolvePromoMediaUrl(media);
+        if (!source) return;
+        if (isVideoMedia(media, source)) {
+          if (!videoSource) videoSource = source;
+        } else {
+          bannerSources.push({
+            src: source,
+            text: media.title || media.text || media.alt || ''
+          });
+        }
+
+      });
+
+      if (bannerSources.length || videoSource) {
+        renderPromo(bannerSources, videoSource, loadDesign().name);
+      } else {
+        renderDesign();
       }
+      loadRyaliPromoBelowSearch(rows);
+    } catch (error) {
+      if (currentRoute !== 'home') return;
+      renderDesign();
+      reportError('loadPromoMedia', error, 'تعذر تحميل الوسائط الترويجية.');
+    }
+  }
+
+  function promoPlacement(media) {
+    return String(media?.placement || media?.position || media?.section || '').toLowerCase();
+  }
+
+  function promoMediaType(media) {
+    return String(media?.media_type || '').toLowerCase();
+  }
+
+  function promoIconSource(media) {
+    const value = media?.icon_url || media?.thumbnail_url || media?.preview_url || media?.poster || '';
+    return value ? resolvePromoMediaUrl({ media_url: value }) : '';
+  }
+
+  function promoMediaLabel(media) {
+    return media?.title || media?.text || media?.alt || media?.name || '';
+  }
+
+  function findPromoBannerIndex(media, banners) {
+    const targetId = media?.target_id || media?.banner_id || media?.related_id;
+    const targetSlug = media?.target_slug || media?.banner_slug;
+    const targetTitle = media?.target_title || media?.target;
+    const matchedIndex = banners.findIndex(banner =>
+      (targetId && String(banner.id) === String(targetId)) ||
+      (targetSlug && String(banner.slug) === String(targetSlug)) ||
+      (targetTitle && String(banner.title || banner.text || banner.alt) === String(targetTitle))
+    );
+    return matchedIndex >= 0 ? matchedIndex : 0;
+  }
+
+  function openPromoVideoPreview(source) {
+    let modal = document.getElementById('promoPreviewModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'promoPreviewModal';
+      modal.className = 'promo-preview-modal';
+      modal.setAttribute('role', 'dialog');
+      modal.setAttribute('aria-modal', 'true');
+      modal.setAttribute('aria-label', 'معاينة الفيديو الترويجي');
+      modal.innerHTML = `
+        <div class="promo-preview-card">
+          <button type="button" class="promo-preview-close" aria-label="إغلاق معاينة الفيديو">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+          <video autoplay muted loop playsinline disablePictureInPicture controlsList="nodownload noplaybackrate noremoteplayback"></video>
+        </div>
+      `;
+      document.body.appendChild(modal);
+      modal.querySelector('.promo-preview-close').addEventListener('click', () => {
+        modal.querySelector('video').pause();
+        modal.remove();
+      });
+      modal.addEventListener('click', event => {
+        if (event.target === modal) {
+          modal.querySelector('video').pause();
+          modal.remove();
+        }
+      });
     }
 
-    const videoSource = mediaSource(design.video);
-    if (videoSource) {
-      elements.promoVideo.src = videoSource;
-      elements.promoVideo.classList.remove('hidden');
-    } else {
-      elements.promoVideo.removeAttribute('src');
-      elements.promoVideo.classList.add('hidden');
+    const video = modal.querySelector('video');
+    video.src = source;
+    video.play().catch(error => console.error('[Store] تعذر تشغيل معاينة الفيديو', error));
+  }
+
+  function renderRyaliPromoBelowSearch(rows) {
+    if (currentRoute !== 'home') {
+      clearPromoMedia();
+      return;
     }
-    elements.promoSection.classList.toggle('hidden', !bannerSources.length && !videoSource);
+
+    const icons = [];
+    const banners = [];
+    const videos = [];
+
+    rows.forEach(media => {
+      const source = resolvePromoMediaUrl(media);
+      if (!source) return;
+      const placement = promoPlacement(media);
+      const mediaType = promoMediaType(media);
+      const isVideo = placement === 'video' || mediaType === 'video' || isVideoMedia(media, source);
+
+      if (placement === 'icon' || placement === 'icons' || mediaType === 'icon') {
+        icons.push({
+          ...media,
+          source,
+          iconSource: promoIconSource(media) || (!isVideo ? source : ''),
+          isVideo
+        });
+      } else if (
+        placement === 'video' ||
+        placement === 'videos' ||
+        (placement !== 'banner' && placement !== 'banners' && isVideo)
+      ) {
+        videos.push({ ...media, source });
+      } else {
+        banners.push({ ...media, source });
+      }
+    });
+
+    elements.ryaliPromoBelowSearch.classList.toggle('hidden', !banners.length && !videos.length);
+    elements.promoIconsStrip.classList.add('hidden');
+    elements.promoBannersSlider.classList.toggle('hidden', !banners.length);
+    elements.promoVideoBox.classList.toggle('hidden', !videos.length);
+
+    elements.promoIconsStrip.innerHTML = icons.map((media, index) => `
+      <button type="button" class="promo-icon-button" data-promo-icon="${index}" aria-label="${esc(promoMediaLabel(media) || 'عرض ترويجي')}">
+        <span class="promo-icon-media">
+          ${media.iconSource
+            ? `<img src="${esc(media.iconSource)}" alt="" />`
+            : '<i class="fa-solid fa-film" aria-hidden="true"></i>'}
+          ${media.isVideo ? '<i class="fa-solid fa-play" aria-hidden="true"></i>' : ''}
+        </span>
+        ${promoMediaLabel(media) ? `<span class="promo-icon-label">${esc(promoMediaLabel(media))}</span>` : ''}
+      </button>
+    `).join('');
+
+    elements.promoBannersSlider.innerHTML = banners.map((media, index) => `
+      <article class="promo-banner-slide ${index === 0 ? 'active' : ''}" data-promo-banner="${index}">
+        <img src="${esc(media.source)}" alt="${esc(promoMediaLabel(media) || 'بنر ترويجي')}" />
+        ${promoMediaLabel(media) ? `<span>${esc(promoMediaLabel(media))}</span>` : ''}
+      </article>
+    `).join('');
+
+    elements.promoIconsStrip.querySelectorAll('[data-promo-icon]').forEach(button => {
+      button.addEventListener('click', () => {
+        const media = icons[Number(button.dataset.promoIcon)];
+        if (!media) return;
+        if (media.isVideo) {
+          openPromoVideoPreview(media.source);
+          return;
+        }
+        const index = findPromoBannerIndex(media, banners);
+        const banner = elements.promoBannersSlider.querySelector(`[data-promo-banner="${index}"]`);
+        if (!banner) return;
+        elements.promoBannersSlider.querySelectorAll('.promo-banner-slide').forEach(slide =>
+          slide.classList.toggle('active', slide === banner)
+        );
+        elements.promoBannersSlider.scrollTo({
+          left: banner.offsetLeft - elements.promoBannersSlider.offsetLeft,
+          behavior: 'smooth'
+        });
+      });
+    });
+
+    if (videos.length) {
+      elements.promoVideoPlayer.src = videos[0].source;
+      elements.promoVideoPlayer.load();
+      playPromoVideoWithRetry(elements.promoVideoPlayer);
+    } else {
+      elements.promoVideoPlayer.removeAttribute('src');
+      elements.promoVideoPlayer.load();
+    }
+  }
+
+  function loadRyaliPromoBelowSearch(rows) {
+    renderRyaliPromoBelowSearch(rows || []);
+  }
+
+  function clearPromoMedia() {
+    elements.ryaliPromoBelowSearch.classList.add('hidden');
+    elements.promoIconsStrip.classList.add('hidden');
+    elements.promoBannersSlider.classList.add('hidden');
+    elements.promoVideoBox.classList.add('hidden');
+    elements.promoIconsStrip.innerHTML = '';
+    elements.promoBannersSlider.innerHTML = '';
+    elements.promoVideoPlayer.pause();
+    elements.promoVideoPlayer.removeAttribute('src');
+    elements.promoVideoPlayer.load();
+  }
+
+  function playPromoVideoWithRetry(video) {
+    if (!video) return;
+    const attempt = () => video.play().catch(() => {});
+    attempt();
+
+    const retryOnce = () => {
+      attempt();
+      document.removeEventListener('touchstart', retryOnce);
+      window.removeEventListener('scroll', retryOnce);
+    };
+    document.addEventListener('touchstart', retryOnce, { once: true, passive: true });
+    window.addEventListener('scroll', retryOnce, { once: true, passive: true });
   }
 
   function showSlide(index) {
@@ -332,6 +591,68 @@
     }).format(date);
   }
 
+  function formatSaudiDate(value) {
+    if (!value) return 'غير متوفر';
+    let date;
+    const localMatch = typeof value === 'string'
+      ? value.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(:\d{2})?$/)
+      : null;
+    if (localMatch) {
+      date = new Date(`${localMatch[1]}:${localMatch[2]?.slice(1) || '00'}+03:00`);
+    } else {
+      date = new Date(value);
+    }
+    if (Number.isNaN(date.getTime())) return 'غير متوفر';
+    return new Intl.DateTimeFormat('ar-SA', {
+      timeZone: 'Asia/Riyadh',
+      dateStyle: 'long',
+      timeStyle: 'short'
+    }).format(date);
+  }
+
+  function buildWhatsAppOrderMessage(order, items) {
+    const orderReference = order.order_number
+      ? `#${order.order_number}`
+      : `#${String(order.id || '').slice(0, 8)}`;
+    const products = items.map(item =>
+      `• ${item.name} × ${Number(item.qty || 0)} — ${Number(item.price || 0).toFixed(2)} ر.س`
+    ).join('\n');
+    const sentAt = formatSaudiDate(order.sent_at || new Date());
+    const pickup = order.pickup_time ? formatSaudiDate(order.pickup_time) : 'غير محدد';
+    const notes = String(order.notes || '').trim();
+
+    return [
+      '🛍️ *طلب جديد من متجر ريال البركة*',
+      '━━━━━━━',
+      '🧾 *تفاصيل الطلب*',
+      `رقم الطلب: ${orderReference}`,
+      `🕒 وقت إرسال الطلب: ${sentAt}`,
+      '',
+      '👤 *بيانات العميل*',
+      `الاسم: ${order.customer_name || 'غير متوفر'}`,
+      `📱 الجوال: ${order.phone || 'غير متوفر'}`,
+      '',
+      '📦 *المنتجات*',
+      products,
+      '━━━━━━━',
+      `💰 الإجمالي النهائي: ${Number(order.total || 0).toFixed(2)} ر.س`,
+      '',
+      '🏪 *طريقة الاستلام*',
+      'استلام من الفرع',
+      `⏰ وقت الاستلام: ${pickup}`,
+      ...(notes ? ['', `📝 الملاحظات: ${notes}`] : ['', '📝 الملاحظات: لا توجد']),
+      '',
+      '✨ شكراً لتسوقكم معنا'
+    ].join('\n');
+  }
+
+  function openWhatsAppOrder(order, items) {
+    const message = buildWhatsAppOrderMessage(order, items);
+    elements.whatsappConfirmLink.href =
+      `https://wa.me/966509993781?text=${encodeURIComponent(message)}`;
+    openModal(elements.whatsappConfirmModal);
+  }
+
   function loadRecentOrders() {
     try {
       const stored = JSON.parse(localStorage.getItem(RECENT_ORDERS_KEY) || '[]');
@@ -339,6 +660,18 @@
     } catch (error) {
       console.error('[Store] تعذر قراءة الطلبات المحفوظة محلياً', error);
       return [];
+    }
+
+    function updateRecentOrderStatus(orderId, status) {
+      const recent = loadRecentOrders();
+      const next = recent.map(order =>
+        String(order.id) === String(orderId) ? { ...order, status } : order
+      );
+      try {
+        localStorage.setItem(RECENT_ORDERS_KEY, JSON.stringify(next));
+      } catch (error) {
+        console.error('[Store] تعذر تحديث حالة الطلب المحلية', error);
+      }
     }
   }
 
@@ -351,10 +684,17 @@
       pickup_time: order.pickup_time || '',
       status: order.status || 'new',
       total: Number(order.total || 0),
+      customer_name: order.customer_name || '',
+      phone: order.phone || '',
+      notes: order.notes || '',
+      email: order.email || '',
+      user_id: order.user_id || '',
       items: items.map(item => ({
         name: item.name,
         qty: item.qty,
-        price: item.price
+        price: item.price,
+        product_id: item.product_id || item.id || '',
+        image_url: item.image_url || ''
       }))
     };
     const next = [snapshot, ...recent.filter(item => item.id !== snapshot.id)].slice(0, 50);
@@ -474,6 +814,7 @@
   }
 
   function openCart() {
+    elements.cartDrawer.inert = false;
     elements.cartDrawer.classList.remove('hidden');
     elements.cartDrawer.setAttribute('aria-hidden', 'false');
     setActiveNavigation('cart');
@@ -481,6 +822,11 @@
   }
 
   function closeCart() {
+    const activeElement = document.activeElement;
+    if (activeElement instanceof HTMLElement && elements.cartDrawer.contains(activeElement)) {
+      activeElement.blur();
+    }
+    elements.cartDrawer.inert = true;
     elements.cartDrawer.classList.add('hidden');
     elements.cartDrawer.setAttribute('aria-hidden', 'true');
     setActiveNavigation(currentRoute === 'category' || currentRoute === 'product'
@@ -942,7 +1288,7 @@
 
   function orderStatusMeta(status) {
     const statuses = {
-      new: { label: 'جديد', cls: 'status-new' },
+      new: { label: 'قيد المراجعة', cls: 'status-new' },
       preparing: { label: 'قيد التجهيز', cls: 'status-preparing' },
       ready: { label: 'جاهز', cls: 'status-ready' },
       completed: { label: 'مكتمل', cls: 'status-completed' },
@@ -955,6 +1301,169 @@
     return order.order_number ? `#${order.order_number}` : `#${String(order.id || '').slice(0, 8)}`;
   }
 
+  function findCustomerOrder(orderId) {
+    return customerOrders.find(order => String(order.id) === String(orderId));
+  }
+
+  function orderItemImage(item) {
+    const directImage = item.image_url || item.product_image_url || item.image;
+    if (directImage) return directImage;
+    const productId = item.product_id || item.id;
+    const product = products.find(entry =>
+      String(entry.id) === String(productId) ||
+      String(entry.name || '').trim() === String(item.name || '').trim()
+    );
+    return product?.image_url || '';
+  }
+
+  function orderTimeline(status) {
+    const steps = [
+      { key: 'new', label: 'تم استلام الطلب', detail: 'جديد / قيد المراجعة' },
+      { key: 'preparing', label: 'قيد التجهيز', detail: 'جارٍ تجهيز منتجاتك' },
+      { key: 'ready', label: 'جاهز للاستلام', detail: 'طلبك جاهز لاستلامه' },
+      { key: 'completed', label: 'مكتمل', detail: 'تم استلام الطلب بنجاح' }
+    ];
+    const currentIndex = steps.findIndex(step => step.key === status);
+    const cancelled = status === 'cancelled';
+    return `
+      ${cancelled ? `
+        <div class="order-cancelled-banner">
+          <i class="fa-solid fa-ban"></i>
+          <div><strong>تم إلغاء الطلب</strong><span>لم يعد هذا الطلب ضمن مسار التجهيز.</span></div>
+        </div>
+      ` : ''}
+      <ol class="order-timeline ${cancelled ? 'cancelled' : ''}">
+        ${steps.map((step, index) => {
+          const complete = !cancelled && currentIndex > index;
+          const current = !cancelled && currentIndex === index;
+          return `
+            <li class="${complete ? 'complete' : ''} ${current ? 'current' : ''}">
+              <span class="timeline-marker">
+                <i class="fa-solid ${complete ? 'fa-check' : current ? 'fa-circle' : 'fa-circle'}"></i>
+              </span>
+              <div><strong>${esc(step.label)}</strong><small>${esc(step.detail)}</small></div>
+            </li>
+          `;
+        }).join('')}
+      </ol>
+    `;
+  }
+
+  function renderOrderDetails() {
+    const order = findCustomerOrder(currentOrderId);
+    if (!order) {
+      elements.orderDetailsPage.innerHTML = `
+        <div class="empty-state">
+          <i class="fa-solid fa-clipboard-list"></i>
+          <strong>تعذر العثور على هذا الطلب</strong>
+          <span>ارجع إلى طلباتي ثم اختر الطلب مرة أخرى.</span>
+        </div>
+      `;
+      return;
+    }
+    const status = orderStatusMeta(order.status);
+    const items = Array.isArray(order.items) ? order.items : [];
+    const canCancel = !['ready', 'completed', 'cancelled'].includes(order.status);
+    elements.orderDetailsPage.innerHTML = `
+      <article class="order-details-card">
+        <div class="order-details-head">
+          <div>
+            <span class="eyebrow">طلب ${esc(orderNumber(order))}</span>
+            <h2>تفاصيل الطلب</h2>
+          </div>
+          <span class="order-status ${status.cls}">${esc(status.label)}</span>
+        </div>
+        <div class="order-details-info">
+          <div><span>رقم الطلب</span><strong>${esc(orderNumber(order))}</strong></div>
+          <div><span>وقت الإنشاء</span><strong>${esc(formatDate(order.created_at))}</strong></div>
+          <div><span>وقت الاستلام</span><strong>${esc(order.pickup_time ? formatDate(order.pickup_time) : 'غير محدد')}</strong></div>
+          <div><span>اسم العميل</span><strong>${esc(order.customer_name || 'غير متوفر')}</strong></div>
+          <div><span>رقم الجوال</span><strong>${esc(order.phone || 'غير متوفر')}</strong></div>
+          <div class="order-notes"><span>الملاحظات</span><strong>${esc(order.notes || 'لا توجد ملاحظات')}</strong></div>
+        </div>
+      </article>
+
+      <article class="order-details-card">
+        <div class="order-section-heading">
+          <div><span class="eyebrow">حالة الطلب</span><h2>مسار متابعة الطلب</h2></div>
+        </div>
+        ${orderTimeline(order.status)}
+      </article>
+
+      <article class="order-details-card">
+        <div class="order-section-heading">
+          <div><span class="eyebrow">المنتجات</span><h2>تفاصيل المنتجات</h2></div>
+        </div>
+        <div class="order-detail-items">
+          ${items.length ? items.map(item => {
+            const image = orderItemImage(item);
+            const qty = Number(item.qty || 0);
+            const price = Number(item.price || 0);
+            return `
+              <div class="order-detail-item">
+                ${image
+                  ? `<img src="${esc(image)}" alt="${esc(item.name)}" />`
+                  : '<div class="order-detail-placeholder"><i class="fa-solid fa-box"></i></div>'}
+                <div class="order-detail-item-copy">
+                  <strong>${esc(item.name || 'منتج')}</strong>
+                  <span>الكمية: ${qty} × ${formatMoney(price)}</span>
+                </div>
+                <strong class="order-detail-item-total">${formatMoney(price * qty)}</strong>
+              </div>
+            `;
+          }).join('') : '<div class="order-detail-empty">لا توجد عناصر محفوظة لهذا الطلب.</div>'}
+        </div>
+        <div class="order-detail-grand-total">
+          <span>الإجمالي النهائي</span>
+          <strong>${formatMoney(order.total)}</strong>
+        </div>
+      </article>
+
+      ${canCancel ? `
+        <button id="cancelOrderBtn" class="danger-button order-cancel-button" type="button">
+          <i class="fa-solid fa-ban"></i> إلغاء الطلب
+        </button>
+      ` : ''}
+    `;
+  }
+
+  function openCancelOrderModal() {
+    const order = findCustomerOrder(currentOrderId);
+    if (!order || ['ready', 'completed', 'cancelled'].includes(order.status)) return;
+    openModal(elements.cancelOrderModal);
+  }
+
+  async function cancelCustomerOrder() {
+    const order = findCustomerOrder(currentOrderId);
+    if (!order || ['ready', 'completed', 'cancelled'].includes(order.status)) return;
+    elements.confirmCancelOrderBtn.disabled = true;
+    elements.confirmCancelOrderBtn.innerHTML =
+      '<i class="fa-solid fa-spinner fa-spin"></i> جارٍ الإلغاء...';
+    try {
+      if (supabase) {
+        const { error } = await supabase
+          .from('prep_orders')
+          .update({ status: 'cancelled' })
+          .eq('id', order.id);
+        if (error) throw error;
+      }
+      customerOrders = customerOrders.map(entry =>
+        String(entry.id) === String(order.id) ? { ...entry, status: 'cancelled' } : entry
+      );
+      updateRecentOrderStatus(order.id, 'cancelled');
+      renderOrders();
+      renderOrderDetails();
+      closeModal(elements.cancelOrderModal);
+      toast('تم إلغاء الطلب بنجاح.');
+    } catch (error) {
+      reportError('cancelCustomerOrder', error, 'تعذر إلغاء الطلب. حاول مرة أخرى.');
+    } finally {
+      elements.confirmCancelOrderBtn.disabled = false;
+      elements.confirmCancelOrderBtn.innerHTML =
+        '<i class="fa-solid fa-check"></i> تأكيد الإلغاء';
+    }
+  }
+
   function renderOrders() {
     const filtered = customerOrders.filter(order =>
       orderStatusFilter === 'all' || order.status === orderStatusFilter
@@ -963,7 +1472,8 @@
       const status = orderStatusMeta(order.status);
       const items = Array.isArray(order.items) ? order.items : [];
       return `
-        <article class="order-card">
+        <article class="order-card" data-order-id="${esc(order.id)}" role="button" tabindex="0"
+          aria-label="عرض تفاصيل طلب ${esc(orderNumber(order))}">
           <div class="order-card-head">
             <div>
               <strong>طلب ${esc(orderNumber(order))}</strong>
@@ -990,12 +1500,22 @@
     }).join('');
     elements.ordersEmpty.classList.toggle('hidden', filtered.length > 0);
     elements.ordersList.classList.toggle('hidden', filtered.length === 0);
+    elements.ordersList.querySelectorAll('[data-order-id]').forEach(card => {
+      card.addEventListener('click', () => navigateTo(`order-details/${card.dataset.orderId}`));
+      card.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          navigateTo(`order-details/${card.dataset.orderId}`);
+        }
+      });
+    });
   }
 
   async function loadCustomerOrders() {
     const localOrders = loadRecentOrders();
     customerOrders = localOrders;
     renderOrders();
+    if (currentRoute === 'order-details') renderOrderDetails();
     if (!supabase) {
       return;
     }
@@ -1031,6 +1551,7 @@
         .filter((order, index, all) => all.findIndex(item => item.id === order.id) === index);
       customerOrders = merged;
       renderOrders();
+      if (currentRoute === 'order-details') renderOrderDetails();
     } catch (error) {
       reportError('loadCustomerOrders', error, 'تعذر تحديث الطلبات من Supabase. تظهر الطلبات المحفوظة على هذا الجهاز.');
     }
@@ -1050,12 +1571,15 @@
     elements.viewCategory.classList.toggle('hidden', route !== 'category');
     elements.viewProduct.classList.toggle('hidden', route !== 'product');
     elements.viewOrders.classList.toggle('hidden', route !== 'orders');
+    elements.viewOrderDetails.classList.toggle('hidden', route !== 'order-details');
     elements.viewAuth.classList.toggle('hidden', route !== 'auth');
     elements.viewProfile.classList.toggle('hidden', route !== 'profile');
     const activeRoute = route === 'category' || route === 'product'
       ? 'categories'
       : route === 'auth' || route === 'profile'
         ? 'account'
+        : route === 'order-details'
+          ? 'orders'
         : route;
     setActiveNavigation(activeRoute);
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -1073,6 +1597,7 @@
   function applyRoute() {
     const hash = location.hash.slice(1) || 'home';
     const [route, id] = hash.split('/');
+    if (route !== 'home') clearPromoMedia();
     if (route === 'categories') {
       showView('categories');
       renderAllCategories();
@@ -1088,6 +1613,11 @@
       showView('orders');
       clearOrdersBadge();
       loadCustomerOrders();
+    } else if (route === 'order-details' && id) {
+      currentOrderId = decodeURIComponent(id);
+      showView('order-details');
+      renderOrderDetails();
+      loadCustomerOrders();
     } else if (route === 'auth') {
       if (isRegisteredClient()) navigateTo('home');
       else showView('auth');
@@ -1102,6 +1632,7 @@
     } else {
       showView('home');
       renderProducts();
+      loadPromoMedia();
     }
   }
 
@@ -1211,23 +1742,13 @@
         pickup_time: pickupTime,
         status: 'new',
         total: cartTotal(),
-        user_id: session.user.id,
-        email: customerEmail
+        user_id: session.user.id
       };
-      let orderResult = await supabase
+      const orderResult = await supabase
         .from('prep_orders')
         .insert(orderPayload)
-        .select('id, order_number, created_at')
+        .select('*')
         .single();
-      if (orderResult.error?.code === 'PGRST204') {
-        const fallbackPayload = { ...orderPayload };
-        delete fallbackPayload.email;
-        orderResult = await supabase
-          .from('prep_orders')
-          .insert(fallbackPayload)
-          .select('id, order_number, created_at')
-          .single();
-      }
       const { data: order, error: orderError } = orderResult;
       if (orderError) throw orderError;
       orderId = order.id;
@@ -1247,23 +1768,49 @@
         ...order,
         pickup_time: pickupTime,
         status: 'new',
-        total: cartTotal()
+        total: cartTotal(),
+        customer_name: customerName,
+        phone,
+        notes,
+        email: customerEmail,
+        user_id: session.user.id,
+        sent_at: new Date().toISOString(),
+        items: itemsPayload.map(item => ({
+          name: item.name,
+          qty: item.qty,
+          price: item.price,
+          product_id: item.product_id,
+          image_url: item.image_url || ''
+        }))
       };
       saveRecentOrder(orderDetails, itemsPayload);
+      customerOrders = [
+        orderDetails,
+        ...customerOrders.filter(item => item.id !== orderDetails.id)
+      ];
+      renderOrders();
       cart = [];
       saveCart();
       renderCart();
       closeModal(elements.checkoutModal);
       form.reset();
+      openWhatsAppOrder(orderDetails, itemsPayload);
       const orderNumber = order.order_number ? `#${order.order_number}` : `#${String(order.id).slice(0, 8)}`;
       toast(`تم تأكيد طلبك ${orderNumber} بنجاح. سنبدأ التجهيز.`);
       navigateTo('orders');
     } catch (error) {
+      const errorCode = error?.code || 'UNKNOWN';
+      const errorMessage = error?.message || 'تعذر حفظ الطلب.';
+      console.error('[Store] submitOrder', {
+        code: errorCode,
+        message: errorMessage,
+        details: error?.details
+      });
+      toast(`فشل حفظ الطلب (${errorCode}): ${errorMessage}`, 'error');
       if (orderId) {
         const { error: rollbackError } = await supabase.from('prep_orders').delete().eq('id', orderId);
         if (rollbackError) console.error('[Store] تعذر حذف الطلب الجزئي', rollbackError);
       }
-      reportError('submitOrder', error, 'تعذر إرسال الطلب. لم يتم حفظه؛ حاول مرة أخرى.');
     } finally {
       submitting = false;
       elements.submitOrderBtn.disabled = false;
@@ -1311,6 +1858,11 @@
     document.getElementById('signOutBtn').addEventListener('click', signOutCustomer);
     document.getElementById('browseProductsBtn').addEventListener('click', () => navigateTo('home'));
     elements.refreshOrdersBtn.addEventListener('click', loadCustomerOrders);
+    document.getElementById('orderDetailsBackBtn').addEventListener('click', () => navigateTo('orders'));
+    elements.orderDetailsPage.addEventListener('click', event => {
+      if (event.target.closest('#cancelOrderBtn')) openCancelOrderModal();
+    });
+    elements.confirmCancelOrderBtn.addEventListener('click', cancelCustomerOrder);
     document.querySelectorAll('[data-order-status]').forEach(button =>
       button.addEventListener('click', () => {
         orderStatusFilter = button.dataset.orderStatus;
@@ -1337,6 +1889,15 @@
     );
     document.querySelectorAll('[data-close-modal]').forEach(button =>
       button.addEventListener('click', () => closeModal(elements.checkoutModal))
+    );
+    document.querySelectorAll('[data-close-whatsapp]').forEach(button =>
+      button.addEventListener('click', () => closeModal(elements.whatsappConfirmModal))
+    );
+    document.querySelectorAll('[data-close-cancel]').forEach(button =>
+      button.addEventListener('click', () => closeModal(elements.cancelOrderModal))
+    );
+    elements.whatsappConfirmLink.addEventListener('click', () =>
+      closeModal(elements.whatsappConfirmModal)
     );
     elements.goCheckoutBtn.addEventListener('click', openCheckout);
     elements.checkoutForm.addEventListener('submit', submitOrder);

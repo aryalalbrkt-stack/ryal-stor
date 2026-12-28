@@ -35,9 +35,12 @@
 
   <main class="store-main">
     <section id="view-home" class="store-view">
-      <section id="promoSection" class="promo-section" aria-label="العروض الترويجية">
-        <div id="promoCarousel" class="promo-carousel"></div>
-        <video id="promoVideo" class="promo-video hidden" controls muted playsinline></video>
+      <section id="ryali-promo-below-search" class="ryali-promo-below-search hidden" dir="rtl" aria-label="العروض الترويجية">
+        <div id="promo-icons-strip" class="promo-icons-strip hidden" aria-label="قصص ترويجية"></div>
+        <div id="promo-banners-slider" class="promo-banners-slider hidden" aria-label="البنرات الترويجية"></div>
+        <section id="promo-video-box" class="promo-video-box hidden" aria-label="الفيديو الترويجي">
+          <video id="promo-video-player" autoplay muted loop playsinline disablePictureInPicture controlsList="nodownload noplaybackrate noremoteplayback"></video>
+        </section>
       </section>
 
       <section class="section-block">
@@ -133,6 +136,19 @@
         <span>بعد تأكيد طلبك ستظهر تفاصيله هنا.</span>
         <button id="browseProductsBtn" class="primary-button" type="button">تصفح المنتجات</button>
       </div>
+    </section>
+
+    <section id="view-order-details" class="store-view hidden">
+      <div class="page-head page-head-with-back">
+        <button id="orderDetailsBackBtn" class="back-button" type="button">
+          <i class="fa-solid fa-arrow-right"></i> رجوع إلى طلباتي
+        </button>
+        <div>
+          <span class="eyebrow">تفاصيل الطلب</span>
+          <h1>متابعة الطلب</h1>
+        </div>
+      </div>
+      <div id="orderDetailsPage" class="order-details-page" aria-live="polite"></div>
     </section>
 
     <section id="view-auth" class="store-view hidden">
@@ -279,6 +295,40 @@
           <i class="fa-solid fa-check"></i> تأكيد الطلب
         </button>
       </form>
+    </article>
+  </div>
+
+  <div id="whatsappConfirmModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="whatsappConfirmTitle">
+    <div class="modal-backdrop" data-close-whatsapp></div>
+    <article class="modal-card whatsapp-confirm-card">
+      <button class="modal-close" type="button" data-close-whatsapp aria-label="إغلاق"><i class="fa-solid fa-xmark"></i></button>
+      <div class="modal-heading">
+        <span class="eyebrow">تم حفظ الطلب</span>
+        <h2 id="whatsappConfirmTitle">تم حفظ طلبك بنجاح</h2>
+        <p>هل تريد إرسال الطلب عبر واتساب؟</p>
+      </div>
+      <div class="whatsapp-confirm-actions">
+        <a id="whatsappConfirmLink" class="primary-button" href="#" target="_blank" rel="noopener">موافق</a>
+        <button id="whatsappDeclineBtn" class="secondary-button" type="button" data-close-whatsapp>لا</button>
+      </div>
+    </article>
+  </div>
+
+  <div id="cancelOrderModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="cancelOrderTitle">
+    <div class="modal-backdrop" data-close-cancel></div>
+    <article class="modal-card cancel-order-card">
+      <button class="modal-close" type="button" data-close-cancel aria-label="إغلاق"><i class="fa-solid fa-xmark"></i></button>
+      <div class="modal-heading">
+        <span class="cancel-order-icon"><i class="fa-solid fa-trash-can"></i></span>
+        <h2 id="cancelOrderTitle">هل أنت متأكد من رغبتك في إلغاء هذا الطلب؟</h2>
+        <p>بعد تأكيد الإلغاء لن تتمكن من إعادته إلى حالة التجهيز.</p>
+      </div>
+      <div class="cancel-order-actions">
+        <button id="confirmCancelOrderBtn" class="danger-button" type="button">
+          <i class="fa-solid fa-check"></i> تأكيد الإلغاء
+        </button>
+        <button id="declineCancelOrderBtn" class="secondary-button" type="button" data-close-cancel>تراجع</button>
+      </div>
     </article>
   </div>
 
