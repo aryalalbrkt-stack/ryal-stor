@@ -3,6 +3,7 @@
 
   let supabase = null;
   const DESIGN_KEY = 'ryali_admin_design';
+  const STORE_SETTINGS_TABLES = ['store_settings', 'settings'];
   const CART_KEY = 'ryali_store_cart';
   const RECENT_ORDERS_KEY = 'ryali_recent_orders';
   const ORDERS_BADGE_KEY = 'ryali_orders_badge';
@@ -44,6 +45,13 @@
     toastContainer: document.getElementById('toastContainer'),
     storeLogo: document.getElementById('storeLogo'),
     storeName: document.getElementById('storeName'),
+    storeBranch: document.querySelector('.brand-copy small'),
+    authBrandLogo: document.getElementById('authBrandLogo'),
+    authBrandName: document.getElementById('authBrandName'),
+    loginNoticeModal: document.getElementById('loginNoticeModal'),
+    loginNoticeLogo: document.getElementById('loginNoticeLogo'),
+    loginNoticeBrandName: document.getElementById('loginNoticeBrandName'),
+    loginNoticeContinueBtn: document.getElementById('loginNoticeContinueBtn'),
     searchForm: document.getElementById('searchForm'),
     searchInput: document.getElementById('searchInput'),
     openCartBtn: document.getElementById('openCartBtn'),
@@ -77,6 +85,11 @@
     viewCart: document.getElementById('view-cart'),
     directAuthForm: document.getElementById('directAuthForm'),
     authIdentity: document.getElementById('authIdentity'),
+    phoneAuthForm: document.getElementById('phoneAuthForm'),
+    countryCode: document.getElementById('countryCode'),
+    authPhone: document.getElementById('authPhone'),
+    guestSignInBtn: document.getElementById('guestSignInBtn'),
+    authTabButtons: document.querySelectorAll('[data-auth-tab]'),
     profileAccountType: document.getElementById('profileAccountType'),
     profileAccountEmail: document.getElementById('profileAccountEmail'),
     languageSelect: document.getElementById('languageSelect'),
@@ -317,6 +330,7 @@
       const design = JSON.parse(localStorage.getItem(DESIGN_KEY) || '{}');
       return {
         name: design.name || 'ريال البركة',
+        branch: design.branch || 'فرع الدمام',
         logo: design.logo && typeof design.logo === 'object'
           ? design.logo
           : { url: design.logo || '', path: '', dataUrl: '' },
@@ -327,23 +341,129 @@
       };
     } catch (error) {
       console.error('[Store] تعذر قراءة إعدادات المتجر المحلية', error);
-      return { name: 'ريال البركة', logo: {}, banners: [], video: {} };
+      return { name: 'ريال البركة', branch: 'فرع الدمام', logo: {}, banners: [], video: {} };
+    }
+  }
+
+  function storeSettingsFromRow(row) {
+    const source = row?.settings || row?.config || row?.design || row || {};
+    const name = source.store_name || source.storeName || source.name || '';
+    const branch = source.branch_name || source.branchName || source.branch || '';
+    const logo = source.logo_url || source.store_logo_url || source.storeLogoUrl ||
+      source.logo || source.store_logo || source.storeLogo || '';
+    const logoPath = source.logo_path || source.store_logo_path || source.logoPath ||
+      (logo && typeof logo === 'object' ? logo.path : '');
+    const logoBucket = source.logo_bucket || source.store_logo_bucket || source.logoBucket ||
+      (logo && typeof logo === 'object' ? logo.bucket : '');
+
+    return {
+      name: String(name || '').trim(),
+      branch: String(branch || '').trim(),
+      logo: logo && typeof logo === 'object' ? logo : { url: String(logo || '').trim(), path: '', dataUrl: '' },
+      logoPath: String(logoPath || '').trim(),
+      logoBucket: String(logoBucket || '').trim()
+    };
+  }
+
+  function storeSettingsFromRows(rows) {
+    const combined = {};
+    (Array.isArray(rows) ? rows : [rows]).forEach(row => {
+      if (!row) return;
+      if (row.key && row.value !== undefined) {
+        combined[row.key] = row.value;
+        return;
+      }
+      Object.assign(combined, row.settings || row.config || row.design || row);
+    });
+    return storeSettingsFromRow(combined);
+  }
+
+  function resolveStoreLogo(settings) {
+    const directSource = mediaSource(settings.logo);
+    if (directSource) return directSource;
+    if (!settings.logoPath || !supabase) return '';
+
+    const bucket = settings.logoBucket || 'store-assets';
+    const { data } = supabase.storage.from(bucket).getPublicUrl(settings.logoPath);
+    return data?.publicUrl || '';
+  }
+
+  async function loadStoreSettings() {
+    if (!supabase) return;
+
+    for (const table of STORE_SETTINGS_TABLES) {
+      try {
+        const { data, error } = await supabase
+          .schema('public')
+          .from(table)
+          .select('*')
+          .limit(20);
+        if (error) throw error;
+
+        const settings = storeSettingsFromRows(data);
+        if (!settings.name && !settings.branch && !mediaSource(settings.logo) && !settings.logoPath) {
+          continue;
+        }
+
+        const cached = loadDesign();
+        const merged = {
+          ...cached,
+          name: settings.name || cached.name,
+          branch: settings.branch || cached.branch,
+          logo: settings.logo && (mediaSource(settings.logo) || settings.logoPath)
+            ? settings.logo
+            : cached.logo
+        };
+        const remoteLogo = resolveStoreLogo(settings);
+        if (remoteLogo) merged.logo = { url: remoteLogo, path: '', dataUrl: '' };
+
+        localStorage.setItem(DESIGN_KEY, JSON.stringify(merged));
+        renderDesign();
+        return;
+      } catch (error) {
+        console.warn(`[Store] تعذر جلب إعدادات المتجر من ${table}`, error);
+      }
     }
   }
 
   function renderDesign() {
     const design = loadDesign();
     elements.storeName.textContent = design.name;
-    document.title = `${design.name} - فرع الدمام`;
-    const logoSource = mediaSource(design.logo);
-    elements.storeLogo.innerHTML = logoSource
-      ? `<img src="${esc(logoSource)}" alt="${esc(design.name)}" />`
-      : '<i class="fa-solid fa-store"></i>';
+    if (elements.storeBranch) elements.storeBranch.textContent = design.branch;
+    document.title = `${design.name} - ${design.branch}`;
+    const logoSource = mediaSource(design.logo) || './icons/icon-192.png';
+    renderLogo(elements.storeLogo, logoSource, design.name);
+    renderLogo(elements.authBrandLogo, logoSource, design.name);
+    renderLogo(elements.loginNoticeLogo, logoSource, design.name);
+    if (elements.authBrandName) {
+      elements.authBrandName.textContent = `${design.name} - ${design.branch}`;
+    }
+    if (elements.loginNoticeBrandName) {
+      const name = design.name.trim();
+      const branch = design.branch.trim();
+      elements.loginNoticeBrandName.textContent = name.includes(branch)
+        ? name
+        : `${name} - ${branch}`;
+    }
 
     const bannerSources = design.banners
       .map(banner => ({ src: mediaSource(banner), text: banner.text || '' }))
       .filter(banner => banner.src);
     renderPromo(bannerSources, mediaSource(design.video), design.name);
+  }
+
+  function renderLogo(container, source, alt) {
+    if (!container) return;
+    container.innerHTML = `<img src="${esc(source)}" alt="${esc(alt)}" />`;
+    const logoImage = container.querySelector('img');
+    logoImage.addEventListener('error', () => {
+      if (logoImage.dataset.fallbackApplied === 'true') {
+        container.innerHTML = '<i class="fa-solid fa-store"></i>';
+      } else {
+        logoImage.dataset.fallbackApplied = 'true';
+        logoImage.src = './icons/icon-192.png';
+      }
+    });
   }
 
   async function loadPromoMedia() {
@@ -593,7 +713,9 @@
   function loadClientSession() {
     try {
       const stored = JSON.parse(localStorage.getItem(CLIENT_SESSION_KEY) || 'null');
-      return stored && typeof stored.isGuest === 'boolean' ? stored : null;
+      return stored && typeof stored.isGuest === 'boolean'
+        ? normalizeClientSession(stored)
+        : null;
     } catch (error) {
       console.error('[Store] تعذر قراءة جلسة العميل', error);
       return null;
@@ -601,12 +723,48 @@
   }
 
   function saveClientSession(session) {
-    clientSession = session;
+    clientSession = normalizeClientSession(session);
     try {
-      localStorage.setItem(CLIENT_SESSION_KEY, JSON.stringify(session));
+      localStorage.setItem(CLIENT_SESSION_KEY, JSON.stringify(clientSession));
     } catch (error) {
       reportError('saveClientSession', error, 'تم تسجيل الدخول، لكن تعذر حفظ الجلسة على هذا الجهاز.');
     }
+
+  }
+
+  function normalizeEmail(value) {
+    return String(value || '').trim().toLowerCase();
+  }
+
+  function normalizePhone(value) {
+    const digits = String(value || '').replace(/\D/g, '');
+    if (!digits) return '';
+    if (digits.startsWith('966')) return `+${digits}`;
+    if (digits.startsWith('0')) return `+966${digits.slice(1)}`;
+    return `+966${digits}`;
+  }
+
+  function normalizeClientSession(session) {
+    const normalized = { ...session };
+    if (normalized.email) normalized.email = normalizeEmail(normalized.email);
+    if (normalized.phone) normalized.phone = normalizePhone(normalized.phone);
+    if (normalized.identityType === 'email') {
+      normalized.customer_identifier = normalized.email || '';
+    } else if (normalized.identityType === 'phone') {
+      normalized.customer_identifier = normalized.phone || '';
+    }
+    return normalized;
+  }
+
+  function currentCustomerIdentity() {
+    const email = normalizeEmail(clientSession?.email);
+    const phone = normalizePhone(clientSession?.phone || phoneAccount?.phone);
+    const identifier = clientSession?.identityType === 'email'
+      ? email
+      : clientSession?.identityType === 'phone'
+        ? phone
+        : normalizeEmail(clientSession?.customer_identifier) || phone;
+    return { email, phone, identifier };
   }
 
   function clearClientSession() {
@@ -731,6 +889,17 @@
     const message = buildWhatsAppOrderMessage(order, items);
     elements.whatsappConfirmLink.href =
       `https://wa.me/966509993781?text=${encodeURIComponent(message)}`;
+    elements.whatsappConfirmLink.addEventListener('click', () => {
+      if (order?.id && supabase) {
+        supabase
+          .from('orders')
+          .update({ whatsapp_sent: true })
+          .eq('id', order.id)
+          .then(({ error }) => {
+            if (error) console.warn('[Store] تعذر تحديث whatsapp_sent', error);
+          });
+      }
+    }, { once: true });
     openModal(elements.whatsappConfirmModal);
   }
 
@@ -1212,8 +1381,7 @@
 
     if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identity)) {
       saveClientSession({ identityType: 'email', email: identity, isGuest: false });
-      showToast('تم تسجيل الدخول بنجاح.');
-      navigateTo('profile');
+      completeSignIn('تم تسجيل الدخول بنجاح.');
       return;
     }
 
@@ -1226,8 +1394,49 @@
     }
     savePhoneAccount(phone);
     saveClientSession({ identityType: 'phone', phone, isGuest: false });
-    showToast('تم تسجيل الدخول بنجاح.');
+    completeSignIn('تم تسجيل الدخول بنجاح.');
+  }
+
+  function signInPhone() {
+    const countryCode = elements.countryCode.value;
+    const digits = elements.authPhone.value.trim().replace(/[^\d]/g, '');
+    const localDigits = digits.replace(/^0+/, '');
+    const phone = `+${countryCode.slice(1)}${localDigits}`;
+
+    if (countryCode === '+966') {
+      if (!/^\+9665\d{8}$/.test(phone)) {
+        showToast('أدخل رقم جوال سعودي صحيح مثل 05XXXXXXXX.', 'error');
+        return;
+      }
+    } else if (!/^\+\d{7,12}$/.test(phone)) {
+      showToast('أدخل رقم الجوال بشكل صحيح.', 'error');
+      return;
+    }
+
+    savePhoneAccount(phone);
+    saveClientSession({ identityType: 'phone', phone, isGuest: false });
+    completeSignIn('تم تسجيل الدخول بنجاح.');
+  }
+
+  function signInAsGuest() {
+    saveClientSession({ identityType: 'guest', isGuest: true });
+    completeSignIn('تم الدخول كزائر. يمكن تصفح المتجر، ولا يمكن إتمام الطلب.');
+  }
+
+  function completeSignIn(message) {
+    showToast(message);
     navigateTo('profile');
+    openModal(elements.loginNoticeModal);
+  }
+
+  function activateAuthTab(tab) {
+    elements.authTabButtons.forEach(button => {
+      const active = button.dataset.authTab === tab;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    elements.directAuthForm.classList.toggle('hidden', tab !== 'email');
+    elements.phoneAuthForm.classList.toggle('hidden', tab !== 'phone');
   }
 
   async function signOutCustomer() {
@@ -1407,11 +1616,26 @@
       '<i class="fa-solid fa-spinner fa-spin"></i> جارٍ الإلغاء...';
     try {
       if (supabase) {
-        const { error } = await supabase
-          .from('prep_orders')
-          .update({ status: 'cancelled' })
-          .eq('id', order.id);
-        if (error) throw error;
+        const updates = order.prep_order_id
+          ? [
+              supabase
+                .from('orders')
+                .update({ status: 'cancelled' })
+                .eq('id', order.id),
+              supabase
+                .from('prep_orders')
+                .update({ status: 'cancelled' })
+                .eq('id', order.prep_order_id)
+            ]
+          : [
+              supabase
+                .from('prep_orders')
+                .update({ status: 'cancelled' })
+                .eq('id', order.id)
+            ];
+        const results = await Promise.all(updates);
+        const updateError = results.find(result => result.error)?.error;
+        if (updateError) throw updateError;
       }
       customerOrders = customerOrders.map(entry =>
         String(entry.id) === String(order.id) ? { ...entry, status: 'cancelled' } : entry
@@ -1486,6 +1710,43 @@
       return;
     }
 
+    try {
+      await ensureSupabaseSession();
+      const identity = currentCustomerIdentity();
+      const filters = [];
+      if (identity.email) filters.push(`customer_email.eq.${identity.email}`);
+      if (identity.phone) filters.push(`customer_phone.eq.${identity.phone}`);
+      if (identity.identifier) filters.push(`customer_identifier.eq.${identity.identifier}`);
+      if (!filters.length) return;
+
+      const { data: remoteOrders, error: ordersError } = await supabase
+        .from('orders')
+        .select('*')
+        .or(filters.join(','))
+        .order('created_at', { ascending: false });
+      if (ordersError) throw ordersError;
+
+      const remoteWithItems = (remoteOrders || []).map(order => ({
+        ...order,
+        total: order.total_amount ?? order.total ?? 0,
+        phone: order.customer_phone || '',
+        email: order.customer_email || '',
+        customer_identifier: order.customer_identifier || '',
+        items: Array.isArray(order.items) ? order.items : []
+      }));
+      const merged = [...remoteWithItems, ...localOrders]
+        .filter((order, index, all) => all.findIndex(item => item.id === order.id) === index)
+        .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+      customerOrders = merged;
+      renderOrders();
+      if (currentRoute === 'order-details') renderOrderDetails();
+    } catch (error) {
+      console.warn('[Store] تعذر جلب الطلبات من orders، سيتم استخدام prep_orders', error);
+      await loadLegacyCustomerOrders(localOrders);
+    }
+  }
+
+  async function loadLegacyCustomerOrders(localOrders) {
     try {
       const session = await ensureSupabaseSession();
       const { data: remoteOrders, error: ordersError } = await supabase
@@ -1695,12 +1956,32 @@
     elements.submitOrderBtn.disabled = true;
     elements.submitOrderBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> جاري تأكيد الطلب...';
     let orderId = null;
+    let ordersId = null;
     try {
       await ensureSupabaseSession();
       const session = await ensureSupabaseSession();
-      const customerEmail = clientSession?.identityType === 'email'
-        ? clientSession.email
-        : customerProfile?.email || session.user.email || '';
+      const identity = currentCustomerIdentity();
+      const customerEmail = identity.email || normalizeEmail(customerProfile?.email);
+      const customerPhone = normalizePhone(phone) || identity.phone || '+966000000000';
+      const customerIdentifier = identity.identifier || customerEmail || customerPhone;
+      const ordersPayload = {
+        customer_phone: customerPhone,
+        customer_email: customerEmail || null,
+        customer_identifier: customerIdentifier,
+        customer_name: customerName,
+        notes,
+        status: 'new',
+        total_amount: cartTotal(),
+        whatsapp_sent: false
+      };
+      const ordersResult = await supabase
+        .from('orders')
+        .insert(ordersPayload)
+        .select('*')
+        .single();
+      if (ordersResult.error) throw ordersResult.error;
+      ordersId = ordersResult.data.id;
+
       const orderPayload = {
         customer_name: customerName,
         phone,
@@ -1731,14 +2012,23 @@
       if (itemsError) throw itemsError;
 
       const orderDetails = {
+        ...ordersResult.data,
         ...order,
+        id: ordersId,
+        prep_order_id: order.id,
         pickup_time: pickupTime,
         status: 'new',
-        total: cartTotal(),
+        total: ordersPayload.total_amount,
         customer_name: customerName,
-        phone,
+        phone: customerPhone,
         notes,
         email: customerEmail,
+        customer_phone: customerPhone,
+        customer_email: customerEmail,
+        customer_identifier: customerIdentifier,
+        total_amount: ordersPayload.total_amount,
+        whatsapp_sent: false,
+        created_at: ordersResult.data.created_at || order.created_at,
         user_id: session.user.id,
         sent_at: new Date().toISOString(),
         items: itemsPayload.map(item => ({
@@ -1777,6 +2067,10 @@
         const { error: rollbackError } = await supabase.from('prep_orders').delete().eq('id', orderId);
         if (rollbackError) console.error('[Store] تعذر حذف الطلب الجزئي', rollbackError);
       }
+      if (ordersId) {
+        const { error: rollbackError } = await supabase.from('orders').delete().eq('id', ordersId);
+        if (rollbackError) console.error('[Store] تعذر حذف الطلب الجزئي من orders', rollbackError);
+      }
     } finally {
       submitting = false;
       elements.submitOrderBtn.disabled = false;
@@ -1803,6 +2097,23 @@
     elements.directAuthForm.addEventListener('submit', event => {
       event.preventDefault();
       signInDirect();
+    });
+    elements.phoneAuthForm.addEventListener('submit', event => {
+      event.preventDefault();
+      signInPhone();
+    });
+    elements.authTabButtons.forEach(button => {
+      button.addEventListener('click', () => {
+        if (button.dataset.authTab === 'guest') {
+          signInAsGuest();
+          return;
+        }
+        activateAuthTab(button.dataset.authTab);
+      });
+    });
+    elements.loginNoticeContinueBtn.addEventListener('click', () => {
+      closeModal(elements.loginNoticeModal);
+      navigateTo('home');
     });
     elements.languageSelect.addEventListener('change', () => {
       applyLanguage(elements.languageSelect.value);
@@ -1871,6 +2182,7 @@
     loadOrdersBadge();
     bindEvents();
     if (createSupabaseClient()) {
+      loadStoreSettings();
       loadStoreData();
       applyRoute();
     } else {

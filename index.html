@@ -159,21 +159,55 @@
 
     <section id="view-auth" class="store-view hidden">
       <div class="auth-page-card">
-        <div class="auth-page-heading">
-          <span class="auth-icon"><i class="fa-solid fa-user"></i></span>
+        <div class="auth-brand">
+          <span id="authBrandLogo" class="auth-brand-logo"><i class="fa-solid fa-store"></i></span>
           <div>
-            <span class="eyebrow" data-i18n="welcome">مرحباً بك</span>
-              <h1 data-i18n="login">تسجيل الدخول</h1>
-              <p data-i18n="loginHint">أدخل البريد الإلكتروني أو رقم الجوال للدخول مباشرة.</p>
+            <strong id="authBrandName">ريال البركة - فرع الدمام</strong>
+            <span data-i18n="welcome">مرحباً بك</span>
           </div>
         </div>
-        <form id="directAuthForm" class="auth-form">
+        <div class="auth-page-heading">
+          <div>
+            <h1 data-i18n="login">تسجيل الدخول</h1>
+            <p data-i18n="loginHint">اختر طريقة الدخول المناسبة لك.</p>
+          </div>
+        </div>
+        <div class="auth-tabs" role="tablist" aria-label="خيارات تسجيل الدخول">
+          <button type="button" data-auth-tab="email" class="active" role="tab" aria-selected="true">
+            <i class="fa-solid fa-envelope"></i> البريد الإلكتروني
+          </button>
+          <button type="button" data-auth-tab="phone" role="tab" aria-selected="false">
+            <i class="fa-solid fa-mobile-screen"></i> رقم الجوال
+          </button>
+          <button id="guestSignInBtn" type="button" data-auth-tab="guest" role="tab" aria-selected="false">
+            <i class="fa-solid fa-user-clock"></i> الدخول كزائر
+          </button>
+        </div>
+        <form id="directAuthForm" class="auth-form" data-auth-panel="email">
           <label>
-            <span data-i18n="emailOrPhone">البريد الإلكتروني أو رقم الجوال</span>
-            <input id="authIdentity" type="text" autocomplete="username" data-i18n-placeholder="identityPlaceholder" placeholder="example@email.com أو 05XXXXXXXX" required />
+            <span>البريد الإلكتروني</span>
+            <input id="authIdentity" type="email" autocomplete="email" placeholder="example@email.com" required />
           </label>
-          <button id="directSignInBtn" class="primary-button" type="submit" data-i18n="loginButton">دخول</button>
+          <button id="directSignInBtn" class="primary-button" type="submit">دخول بالبريد الإلكتروني</button>
         </form>
+        <form id="phoneAuthForm" class="auth-form hidden" data-auth-panel="phone">
+          <label>
+            <span>رقم الجوال</span>
+            <div class="phone-input-row" dir="ltr">
+              <select id="countryCode" aria-label="رمز الدولة">
+                <option value="+966" selected>+966 — السعودية 🇸🇦</option>
+                <option value="+971">+971 — الإمارات 🇦🇪</option>
+                <option value="+965">+965 — الكويت 🇰🇼</option>
+                <option value="+973">+973 — البحرين 🇧🇭</option>
+                <option value="+974">+974 — قطر 🇶🇦</option>
+                <option value="+968">+968 — عُمان 🇴🇲</option>
+              </select>
+              <input id="authPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="05XXXXXXXX" required />
+            </div>
+          </label>
+          <button id="phoneSignInBtn" class="primary-button" type="submit">دخول برقم الجوال</button>
+        </form>
+        <p class="auth-note">هذا التطبيق مخصص لتجهيز الطلبات والاستلام من فرع الدمام فقط.</p>
       </div>
     </section>
 
@@ -285,6 +319,30 @@
           <i class="fa-solid fa-check"></i> تأكيد الطلب
         </button>
       </form>
+    </article>
+  </div>
+
+  <div id="loginNoticeModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="loginNoticeTitle">
+    <div class="modal-backdrop"></div>
+    <article class="modal-card login-notice-card">
+      <div class="login-notice-brand">
+        <span id="loginNoticeLogo" class="login-notice-logo"><i class="fa-solid fa-store"></i></span>
+        <strong id="loginNoticeBrandName">ريال البركة - فرع الدمام</strong>
+      </div>
+      <div class="login-notice-content">
+        <span class="login-notice-icon"><i class="fa-solid fa-circle-info"></i></span>
+        <h2 id="loginNoticeTitle">تنبيه هام</h2>
+        <p>هذا التطبيق خاص بريال البركة - فرع الدمام لاستعراض المنتجات وتجهيز الطلبات والاستلام من الفرع. لا يوجد توصيل ولا دفع مسبق. وللطلب والتوصيل يرجى التوجه إلى الموقع الرسمي لشركة ريال البركة عبر الرابط أدناه.</p>
+      </div>
+      <div class="login-notice-actions">
+        <a class="official-store-link" href="https://share.google/hHVg70DQtUPO2fw4D" target="_blank" rel="noopener noreferrer">
+          <i class="fa-solid fa-store"></i>
+          الموقع الرسمي لشركة ريال البركة
+        </a>
+        <button id="loginNoticeContinueBtn" class="login-notice-continue" type="button">
+          فهمت، متابعة إلى المتجر
+        </button>
+      </div>
     </article>
   </div>
 
