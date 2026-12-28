@@ -899,6 +899,11 @@ img { display: block; max-width: 100%; }
 .checkout-form { display: grid; gap: .85rem; }
 .checkout-form label { display: grid; gap: .35rem; font-size: .82rem; font-weight: 700; }
 .checkout-form label b { color: var(--danger); }
+.checkout-form label small {
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 500;
+}
 .checkout-form input, .checkout-form textarea {
   width: 100%;
   border: 1px solid var(--border);
@@ -1055,7 +1060,9 @@ img { display: block; max-width: 100%; }
   .mobile-nav i { font-size: 1.35rem; }
   .mobile-nav .active { color: var(--primary); }
   .mobile-nav b { top: 3px; right: calc(50% - 23px); }
-  .profile-settings { grid-template-columns: 1fr; }
+  .profile-setting-row { grid-template-columns: 1fr; }
+  .profile-choice-buttons { justify-content: stretch; }
+  .profile-choice-buttons button { flex: 1 1 0; }
   .orders-badge {
     top: 3px !important;
     right: calc(50% - 25px) !important;
@@ -1172,7 +1179,7 @@ img { display: block; max-width: 100%; }
 }
 .auth-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: .35rem;
   margin-bottom: 1rem;
   padding: .25rem;
@@ -1290,23 +1297,58 @@ img { display: block; max-width: 100%; }
 .profile-summary small { color: var(--muted); }
 .profile-settings {
   display: grid;
-  grid-template-columns: 1fr 1fr;
   gap: .75rem;
 }
-.profile-settings label {
+.profile-setting-row {
   display: grid;
-  gap: .35rem;
+  grid-template-columns: minmax(90px, auto) 1fr;
+  align-items: center;
+  gap: .75rem;
+  padding: .85rem;
+  border: 1px solid var(--border);
+  border-radius: .85rem;
+  background: var(--surface);
+}
+.profile-setting-label {
   font-size: .82rem;
   font-weight: 700;
 }
-.profile-settings select {
-  width: 100%;
-  min-height: 42px;
+.profile-choice-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: .5rem;
+  flex-wrap: wrap;
+}
+.profile-choice-buttons button {
+  min-height: 40px;
+  padding: 0 .85rem;
   border: 1px solid var(--border);
   border-radius: .72rem;
   background: var(--surface);
   color: var(--text);
-  padding: .65rem .75rem;
+  font-weight: 700;
+}
+.profile-choice-buttons button.active {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
+.profile-whatsapp-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55rem;
+  width: 100%;
+  min-height: 46px;
+  padding: .65rem .85rem;
+  border-radius: .72rem;
+  background: #25D366;
+  color: #fff;
+  text-decoration: none;
+  font-weight: 800;
+}
+.profile-whatsapp-button:hover {
+  background: #1fbf59;
 }
 .profile-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .65rem; }
 .orders-filters {
@@ -1440,6 +1482,10 @@ img { display: block; max-width: 100%; }
   font-size: .88rem;
   line-height: 1.7;
 }
+.order-details-info .order-pickup-time strong {
+  color: var(--primary);
+  font-size: 1.05rem;
+}
 .order-details-info .order-notes {
   grid-column: 1 / -1;
 }
@@ -1527,6 +1573,21 @@ img { display: block; max-width: 100%; }
 }
 .order-cancelled-banner span {
   font-size: .78rem;
+}
+.pickup-reminder {
+  display: flex;
+  align-items: flex-start;
+  gap: .65rem;
+  margin-top: .85rem;
+  padding: .85rem;
+  border: 1px solid #efc983;
+  border-radius: .75rem;
+  background: #fff8e8;
+  color: #76520a;
+  line-height: 1.65;
+}
+.pickup-reminder i {
+  margin-top: .2rem;
 }
 .order-detail-items {
   display: grid;

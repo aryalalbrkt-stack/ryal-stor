@@ -11,6 +11,7 @@
   const CLIENT_SESSION_KEY = 'ryali_client_session';
   const LANGUAGE_KEY = 'ryali_language';
   const THEME_KEY = 'ryali_theme';
+  const WHATSAPP_PHONE = '966509993781';
   const PRODUCTS_PAGE_SIZE = 24;
   const currency = new Intl.NumberFormat('ar-SA', { style: 'currency', currency: 'SAR' });
 
@@ -40,6 +41,7 @@
   let customerProfile = null;
   let phoneAccount = loadPhoneAccount();
   let clientSession = loadClientSession();
+  let orderRealtimeChannel = null;
 
   const elements = {
     toastContainer: document.getElementById('toastContainer'),
@@ -92,8 +94,9 @@
     authTabButtons: document.querySelectorAll('[data-auth-tab]'),
     profileAccountType: document.getElementById('profileAccountType'),
     profileAccountEmail: document.getElementById('profileAccountEmail'),
-    languageSelect: document.getElementById('languageSelect'),
-    themeSelect: document.getElementById('themeSelect'),
+    languageButtons: document.querySelectorAll('[data-language]'),
+    themeButtons: document.querySelectorAll('[data-theme]'),
+    whatsappContactLink: document.getElementById('whatsappContactLink'),
     ordersList: document.getElementById('ordersList'),
     ordersEmpty: document.getElementById('ordersEmpty'),
     ordersBadge: document.getElementById('ordersBadge'),
@@ -199,14 +202,22 @@
         const key = element.dataset.i18nPlaceholder;
         if (translations[lang][key]) element.placeholder = translations[lang][key];
       });
-      if (elements.languageSelect) elements.languageSelect.value = lang;
+      elements.languageButtons.forEach(button => {
+        const active = button.dataset.language === lang;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
       if (currentRoute === 'profile') loadCustomerProfile();
     }
 
     function applyTheme(theme) {
       const value = theme === 'dark' ? 'dark' : 'light';
       document.documentElement.dataset.theme = value;
-      if (elements.themeSelect) elements.themeSelect.value = value;
+      elements.themeButtons.forEach(button => {
+        const active = button.dataset.theme === value;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
     }
 
     function applyPreferences() {
@@ -888,7 +899,7 @@
   function openWhatsAppOrder(order, items) {
     const message = buildWhatsAppOrderMessage(order, items);
     elements.whatsappConfirmLink.href =
-      `https://wa.me/966509993781?text=${encodeURIComponent(message)}`;
+      `https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(message)}`;
     elements.whatsappConfirmLink.addEventListener('click', () => {
       if (order?.id && supabase) {
         supabase
@@ -912,16 +923,19 @@
       return [];
     }
 
-    function updateRecentOrderStatus(orderId, status) {
-      const recent = loadRecentOrders();
-      const next = recent.map(order =>
-        String(order.id) === String(orderId) ? { ...order, status } : order
-      );
-      try {
-        localStorage.setItem(RECENT_ORDERS_KEY, JSON.stringify(next));
-      } catch (error) {
-        console.error('[Store] تعذر تحديث حالة الطلب المحلية', error);
-      }
+  }
+
+  function updateRecentOrderStatus(orderId, status) {
+    const recent = loadRecentOrders();
+    const next = recent.map(order =>
+      String(order.id) === String(orderId)
+        ? { ...order, status: normalizeOrderStatus(status) }
+        : order
+    );
+    try {
+      localStorage.setItem(RECENT_ORDERS_KEY, JSON.stringify(next));
+    } catch (error) {
+      console.error('[Store] تعذر تحديث حالة الطلب المحلية', error);
     }
   }
 
@@ -932,7 +946,7 @@
       order_number: order.order_number || null,
       created_at: order.created_at || new Date().toISOString(),
       pickup_time: order.pickup_time || '',
-      status: order.status || 'new',
+      status: normalizeOrderStatus(order.status),
       total: Number(order.total || 0),
       customer_name: order.customer_name || '',
       phone: order.phone || '',
@@ -1462,14 +1476,55 @@
   }
 
   function orderStatusMeta(status) {
+    const normalizedStatus = normalizeOrderStatus(status);
     const statuses = {
       new: { label: 'قيد المراجعة', cls: 'status-new' },
       preparing: { label: 'قيد التجهيز', cls: 'status-preparing' },
-      ready: { label: 'جاهز', cls: 'status-ready' },
+      ready: { label: 'جاهز للاستلام', cls: 'status-ready' },
       completed: { label: 'مكتمل', cls: 'status-completed' },
       cancelled: { label: 'ملغي', cls: 'status-cancelled' }
     };
-    return statuses[status] || { label: status || 'جديد', cls: 'status-new' };
+    return statuses[normalizedStatus] || { label: status || 'جديد', cls: 'status-new' };
+  }
+
+  function normalizeOrderStatus(status) {
+    const value = String(status || '').trim().toLowerCase();
+    const aliases = {
+      canceled: 'cancelled',
+      cancelled: 'cancelled',
+      ملغي: 'cancelled',
+      ملغى: 'cancelled',
+      ready_for_pickup: 'ready',
+      ready_to_pickup: 'ready',
+      ready_for_delivery: 'ready',
+      'جاهز للتسليم': 'ready',
+      'جاهز للاستلام': 'ready'
+    };
+    return aliases[value] || value || 'new';
+  }
+
+  function normalizeOrderRecord(order) {
+    return {
+      ...order,
+      status: normalizeOrderStatus(order.status),
+      cancel_reason: order.cancel_reason || order.cancellation_reason || ''
+    };
+  }
+
+  function formatPickupTime(value) {
+    if (!value) return 'غير متوفر';
+    const localMatch = typeof value === 'string'
+      ? value.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(:\d{2})?$/)
+      : null;
+    const date = localMatch
+      ? new Date(`${localMatch[1]}:${localMatch[2]?.slice(1) || '00'}+03:00`)
+      : new Date(value);
+    if (Number.isNaN(date.getTime())) return 'غير متوفر';
+    return new Intl.DateTimeFormat('ar-SA', {
+      timeZone: 'Asia/Riyadh',
+      dateStyle: 'short',
+      timeStyle: 'short'
+    }).format(date);
   }
 
   function orderNumber(order) {
@@ -1491,20 +1546,24 @@
     return product?.image_url || '';
   }
 
-  function orderTimeline(status) {
+  function orderTimeline(status, cancelReason) {
     const steps = [
       { key: 'new', label: 'تم استلام الطلب', detail: 'جديد / قيد المراجعة' },
       { key: 'preparing', label: 'قيد التجهيز', detail: 'جارٍ تجهيز منتجاتك' },
       { key: 'ready', label: 'جاهز للاستلام', detail: 'طلبك جاهز لاستلامه' },
       { key: 'completed', label: 'مكتمل', detail: 'تم استلام الطلب بنجاح' }
     ];
-    const currentIndex = steps.findIndex(step => step.key === status);
-    const cancelled = status === 'cancelled';
+    const normalizedStatus = normalizeOrderStatus(status);
+    const currentIndex = steps.findIndex(step => step.key === normalizedStatus);
+    const cancelled = normalizedStatus === 'cancelled';
     return `
       ${cancelled ? `
         <div class="order-cancelled-banner">
           <i class="fa-solid fa-ban"></i>
-          <div><strong>تم إلغاء الطلب</strong><span>لم يعد هذا الطلب ضمن مسار التجهيز.</span></div>
+          <div>
+            <strong>تم إلغاء الطلب</strong>
+            <span>${esc(cancelReason || 'لم يعد هذا الطلب ضمن مسار التجهيز.')}</span>
+          </div>
         </div>
       ` : ''}
       <ol class="order-timeline ${cancelled ? 'cancelled' : ''}">
@@ -1536,9 +1595,18 @@
       `;
       return;
     }
-    const status = orderStatusMeta(order.status);
+    const normalizedStatus = normalizeOrderStatus(order.status);
+    const status = orderStatusMeta(normalizedStatus);
     const items = Array.isArray(order.items) ? order.items : [];
-    const canCancel = !['ready', 'completed', 'cancelled'].includes(order.status);
+    const canCancel = !['ready', 'completed', 'cancelled'].includes(normalizedStatus);
+    const pickupReminder = ['preparing', 'ready'].includes(normalizedStatus)
+      ? `
+        <div class="pickup-reminder">
+          <i class="fa-solid fa-triangle-exclamation"></i>
+          <strong>تنبيه: يجب استلام الطلب في الوقت المحدد الذي قمت بتحديده. في حال التأخر عن الموعد المحدد سيتم إلغاء الطلب.</strong>
+        </div>
+      `
+      : '';
     elements.orderDetailsPage.innerHTML = `
       <article class="order-details-card">
         <div class="order-details-head">
@@ -1551,18 +1619,19 @@
         <div class="order-details-info">
           <div><span>رقم الطلب</span><strong>${esc(orderNumber(order))}</strong></div>
           <div><span>وقت الإنشاء</span><strong>${esc(formatDate(order.created_at))}</strong></div>
-          <div><span>وقت الاستلام</span><strong>${esc(order.pickup_time ? formatDate(order.pickup_time) : 'غير محدد')}</strong></div>
+          <div class="order-pickup-time"><span>وقت الاستلام المحدد</span><strong>${esc(formatPickupTime(order.pickup_time))}</strong></div>
           <div><span>اسم العميل</span><strong>${esc(order.customer_name || 'غير متوفر')}</strong></div>
           <div><span>رقم الجوال</span><strong>${esc(order.phone || 'غير متوفر')}</strong></div>
           <div class="order-notes"><span>الملاحظات</span><strong>${esc(order.notes || 'لا توجد ملاحظات')}</strong></div>
         </div>
+        ${pickupReminder}
       </article>
 
       <article class="order-details-card">
         <div class="order-section-heading">
           <div><span class="eyebrow">حالة الطلب</span><h2>مسار متابعة الطلب</h2></div>
         </div>
-        ${orderTimeline(order.status)}
+        ${orderTimeline(normalizedStatus, order.cancel_reason)}
       </article>
 
       <article class="order-details-card">
@@ -1604,13 +1673,15 @@
 
   function openCancelOrderModal() {
     const order = findCustomerOrder(currentOrderId);
-    if (!order || ['ready', 'completed', 'cancelled'].includes(order.status)) return;
+    const normalizedStatus = normalizeOrderStatus(order.status);
+    if (!order || ['ready', 'completed', 'cancelled'].includes(normalizedStatus)) return;
     openModal(elements.cancelOrderModal);
   }
 
   async function cancelCustomerOrder() {
     const order = findCustomerOrder(currentOrderId);
-    if (!order || ['ready', 'completed', 'cancelled'].includes(order.status)) return;
+    const normalizedStatus = normalizeOrderStatus(order.status);
+    if (!order || ['ready', 'completed', 'cancelled'].includes(normalizedStatus)) return;
     elements.confirmCancelOrderBtn.disabled = true;
     elements.confirmCancelOrderBtn.innerHTML =
       '<i class="fa-solid fa-spinner fa-spin"></i> جارٍ الإلغاء...';
@@ -1638,7 +1709,9 @@
         if (updateError) throw updateError;
       }
       customerOrders = customerOrders.map(entry =>
-        String(entry.id) === String(order.id) ? { ...entry, status: 'cancelled' } : entry
+        String(entry.id) === String(order.id)
+          ? { ...entry, status: 'cancelled' }
+          : entry
       );
       updateRecentOrderStatus(order.id, 'cancelled');
       renderOrders();
@@ -1656,7 +1729,8 @@
 
   function renderOrders() {
     const filtered = customerOrders.filter(order =>
-      orderStatusFilter === 'all' || order.status === orderStatusFilter
+      orderStatusFilter === 'all' ||
+      normalizeOrderStatus(order.status) === orderStatusFilter
     );
     elements.ordersList.innerHTML = filtered.map(order => {
       const status = orderStatusMeta(order.status);
@@ -1672,7 +1746,7 @@
             <span class="order-status ${status.cls}">${esc(status.label)}</span>
           </div>
           <div class="order-meta">
-            <span><i class="fa-solid fa-clock"></i> الاستلام: ${esc(order.pickup_time ? formatDate(order.pickup_time) : 'غير محدد')}</span>
+            <span><i class="fa-solid fa-clock"></i> الاستلام: ${esc(formatPickupTime(order.pickup_time))}</span>
           </div>
           <div class="order-items">
             ${items.length
@@ -1703,7 +1777,7 @@
 
   async function loadCustomerOrders() {
     const localOrders = loadRecentOrders();
-    customerOrders = localOrders;
+    customerOrders = localOrders.map(normalizeOrderRecord);
     renderOrders();
     if (currentRoute === 'order-details') renderOrderDetails();
     if (!supabase) {
@@ -1726,7 +1800,7 @@
         .order('created_at', { ascending: false });
       if (ordersError) throw ordersError;
 
-      const remoteWithItems = (remoteOrders || []).map(order => ({
+      const remoteWithItems = (remoteOrders || []).map(order => normalizeOrderRecord({
         ...order,
         total: order.total_amount ?? order.total ?? 0,
         phone: order.customer_phone || '',
@@ -1770,7 +1844,7 @@
         remoteItems = data || [];
       }
 
-      const remoteWithItems = filteredRemoteOrders.map(order => ({
+      const remoteWithItems = filteredRemoteOrders.map(order => normalizeOrderRecord({
         ...order,
         items: remoteItems.filter(item => item.prep_order_id === order.id)
       }));
@@ -1915,8 +1989,16 @@
 
   function setPickupMinimum() {
     const now = new Date();
-    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-    elements.pickupTime.min = now.toISOString().slice(0, 16);
+    const tomorrow = new Date(now);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    tomorrow.setHours(23, 59, 0, 0);
+    const toLocalInputValue = date =>
+      new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, 16);
+    elements.pickupTime.min = toLocalInputValue(now);
+    elements.pickupTime.max = toLocalInputValue(tomorrow);
+    elements.pickupTime.step = '900';
   }
 
   function openCheckout() {
@@ -1972,6 +2054,7 @@
         notes,
         status: 'new',
         total_amount: cartTotal(),
+        pickup_time: pickupTime,
         whatsapp_sent: false
       };
       const ordersResult = await supabase
@@ -2103,25 +2186,26 @@
       signInPhone();
     });
     elements.authTabButtons.forEach(button => {
-      button.addEventListener('click', () => {
-        if (button.dataset.authTab === 'guest') {
-          signInAsGuest();
-          return;
-        }
-        activateAuthTab(button.dataset.authTab);
-      });
+      button.addEventListener('click', () => activateAuthTab(button.dataset.authTab));
     });
+    if (elements.guestSignInBtn) {
+      elements.guestSignInBtn.addEventListener('click', signInAsGuest);
+    }
     elements.loginNoticeContinueBtn.addEventListener('click', () => {
       closeModal(elements.loginNoticeModal);
       navigateTo('home');
     });
-    elements.languageSelect.addEventListener('change', () => {
-      applyLanguage(elements.languageSelect.value);
-      savePreference(LANGUAGE_KEY, elements.languageSelect.value);
+    elements.languageButtons.forEach(button => {
+      button.addEventListener('click', () => {
+        applyLanguage(button.dataset.language);
+        savePreference(LANGUAGE_KEY, button.dataset.language);
+      });
     });
-    elements.themeSelect.addEventListener('change', () => {
-      applyTheme(elements.themeSelect.value);
-      savePreference(THEME_KEY, elements.themeSelect.value);
+    elements.themeButtons.forEach(button => {
+      button.addEventListener('click', () => {
+        applyTheme(button.dataset.theme);
+        savePreference(THEME_KEY, button.dataset.theme);
+      });
     });
     document.getElementById('viewMyOrdersBtn').addEventListener('click', () => navigateTo('orders'));
     document.getElementById('signOutBtn').addEventListener('click', signOutCustomer);
@@ -2172,16 +2256,52 @@
       showPromoImage();
       promoSwitchTimer = setTimeout(showPromoVideo, 3000);
     });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' &&
+          ['orders', 'order-details'].includes(currentRoute)) {
+        loadCustomerOrders();
+      }
+    });
+    window.addEventListener('focus', () => {
+      if (['orders', 'order-details'].includes(currentRoute)) {
+        loadCustomerOrders();
+      }
+    });
     window.addEventListener('hashchange', applyRoute);
   }
 
+  function setupOrderRealtime() {
+    if (!supabase || orderRealtimeChannel || !supabase.channel) return;
+    try {
+      orderRealtimeChannel = supabase
+        .channel('orders-status-changes')
+        .on('postgres_changes', {
+          event: '*',
+          schema: 'public',
+          table: 'orders'
+        }, () => {
+          if (['orders', 'order-details'].includes(currentRoute)) {
+            loadCustomerOrders();
+          }
+        })
+        .subscribe();
+    } catch (error) {
+      console.warn('[Store] تعذر تفعيل تحديث الطلبات اللحظي', error);
+      orderRealtimeChannel = null;
+    }
+  }
+
   function initialize() {
+    if (elements.whatsappContactLink) {
+      elements.whatsappContactLink.href = `https://wa.me/${WHATSAPP_PHONE}`;
+    }
     applyPreferences();
     renderDesign();
     renderCart();
     loadOrdersBadge();
     bindEvents();
     if (createSupabaseClient()) {
+      setupOrderRealtime();
       loadStoreSettings();
       loadStoreData();
       applyRoute();

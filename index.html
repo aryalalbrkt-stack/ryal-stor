@@ -179,9 +179,6 @@
           <button type="button" data-auth-tab="phone" role="tab" aria-selected="false">
             <i class="fa-solid fa-mobile-screen"></i> رقم الجوال
           </button>
-          <button id="guestSignInBtn" type="button" data-auth-tab="guest" role="tab" aria-selected="false">
-            <i class="fa-solid fa-user-clock"></i> الدخول كزائر
-          </button>
         </div>
         <form id="directAuthForm" class="auth-form" data-auth-panel="email">
           <label>
@@ -207,6 +204,10 @@
           </label>
           <button id="phoneSignInBtn" class="primary-button" type="submit">دخول برقم الجوال</button>
         </form>
+        <div class="auth-divider"><span>أو</span></div>
+        <button id="guestSignInBtn" class="secondary-button guest-button" type="button">
+          <i class="fa-solid fa-user-clock"></i> الدخول كزائر
+        </button>
         <p class="auth-note">هذا التطبيق مخصص لتجهيز الطلبات والاستلام من فرع الدمام فقط.</p>
       </div>
     </section>
@@ -227,20 +228,23 @@
           </div>
         </article>
         <div class="profile-settings">
-          <label>
-            <span data-i18n="language">اللغة</span>
-            <select id="languageSelect">
-              <option value="ar">العربية</option>
-              <option value="en">English</option>
-            </select>
-          </label>
-          <label>
-            <span data-i18n="theme">المظهر</span>
-            <select id="themeSelect">
-              <option value="light" data-i18n="lightTheme">الوضع الفاتح</option>
-              <option value="dark" data-i18n="darkTheme">الوضع الداكن</option>
-            </select>
-          </label>
+          <div class="profile-setting-row">
+            <span class="profile-setting-label" data-i18n="language">اللغة</span>
+            <div class="profile-choice-buttons" role="group" aria-label="اللغة">
+              <button type="button" data-language="ar" class="active" aria-pressed="true">العربية</button>
+              <button type="button" data-language="en" aria-pressed="false">English</button>
+            </div>
+          </div>
+          <div class="profile-setting-row">
+            <span class="profile-setting-label" data-i18n="theme">المظهر</span>
+            <div class="profile-choice-buttons" role="group" aria-label="المظهر">
+              <button type="button" data-theme="light" class="active" aria-pressed="true" data-i18n="lightTheme">الوضع الفاتح</button>
+              <button type="button" data-theme="dark" aria-pressed="false" data-i18n="darkTheme">الوضع الداكن</button>
+            </div>
+          </div>
+          <a id="whatsappContactLink" class="profile-whatsapp-button" href="https://wa.me/966509993781" target="_blank" rel="noopener noreferrer">
+            <i class="fa-brands fa-whatsapp"></i> تواصل عبر واتساب
+          </a>
         </div>
         <div class="profile-actions">
           <button id="viewMyOrdersBtn" class="secondary-button" type="button"><i class="fa-solid fa-clipboard-list"></i> <span data-i18n="viewOrders">عرض طلباتي</span></button>
@@ -304,8 +308,9 @@
           <input id="customerPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel" required />
         </label>
         <label>
-          <span>وقت الاستلام <b>*</b></span>
-          <input id="pickupTime" name="pickup_time" type="datetime-local" required />
+          <span>وقت الاستلام المحدد <b>*</b></span>
+          <input id="pickupTime" name="pickup_time" type="datetime-local" step="900" required />
+          <small>اختر وقتاً من اليوم أو اليوم التالي للاستلام من فرع الدمام.</small>
         </label>
         <label>
           <span>ملاحظات</span>
