@@ -35,8 +35,16 @@
   let categoryProductsHasMore = false;
   let productsLoading = false;
   let categoryProductsLoading = false;
+  let productsRequestVersion = 0;
+  let categoryProductsRequestVersion = 0;
+  let productsRefreshPending = false;
+  let categoryProductsRefreshPending = false;
+  let customerOrdersRequestVersion = 0;
+  let orderDetailsRequestVersion = 0;
   let searchTimer = null;
   let promoSwitchTimer = null;
+  let selectedPickupDay = 0;
+  let selectedPickupHour = null;
   let currentSession = null;
   let customerProfile = null;
   let phoneAccount = loadPhoneAccount();
@@ -124,7 +132,9 @@
     checkoutForm: document.getElementById('checkoutForm'),
     checkoutTotal: document.getElementById('checkoutTotal'),
     submitOrderBtn: document.getElementById('submitOrderBtn'),
-    pickupTime: document.getElementById('pickupTime')
+    pickupTime: document.getElementById('pickupTime'),
+    pickupDayOptions: document.getElementById('pickupDayOptions'),
+    pickupHourOptions: document.getElementById('pickupHourOptions')
   };
 
   function esc(value) {
@@ -755,6 +765,18 @@
     return `+966${digits}`;
   }
 
+  function normalizeCustomerIdentifier(value) {
+    const text = String(value || '').trim();
+    if (!text) return '';
+    if (text.includes('@')) return normalizeEmail(text);
+    const digits = text.replace(/\D/g, '');
+    if (digits.length >= 7) {
+      if (text.startsWith('+')) return `+${digits}`;
+      return normalizePhone(text);
+    }
+    return normalizeEmail(text);
+  }
+
   function normalizeClientSession(session) {
     const normalized = { ...session };
     if (normalized.email) normalized.email = normalizeEmail(normalized.email);
@@ -774,7 +796,7 @@
       ? email
       : clientSession?.identityType === 'phone'
         ? phone
-        : normalizeEmail(clientSession?.customer_identifier) || phone;
+        : normalizeCustomerIdentifier(clientSession?.customer_identifier) || phone;
     return { email, phone, identifier };
   }
 
@@ -1208,16 +1230,16 @@
   }
 
   async function loadProductsPage(reset = false) {
-    if (productsLoading) return;
-    if (reset) {
-      productsPage = 0;
-      products = [];
+    if (productsLoading) {
+      if (reset) productsRefreshPending = true;
+      return;
     }
+    const requestVersion = ++productsRequestVersion;
+    const from = reset ? 0 : productsPage * PRODUCTS_PAGE_SIZE;
     productsLoading = true;
     elements.productsLoading.classList.remove('hidden');
     elements.loadMoreProductsBtn.disabled = true;
     try {
-      const from = productsPage * PRODUCTS_PAGE_SIZE;
       let query = supabase
         .from('products')
         .select('*', { count: 'exact' })
@@ -1230,8 +1252,9 @@
       const { data, error, count } = await query;
       if (error) throw error;
       const pageProducts = (data || []).filter(productAvailable);
+      if (requestVersion !== productsRequestVersion) return;
       products = reset ? pageProducts : [...products, ...pageProducts];
-      productsPage += 1;
+      productsPage = reset ? 1 : productsPage + 1;
       productsHasMore = count === null
         ? pageProducts.length === PRODUCTS_PAGE_SIZE
         : from + pageProducts.length < count;
@@ -1242,20 +1265,24 @@
       productsLoading = false;
       elements.productsLoading.classList.add('hidden');
       elements.loadMoreProductsBtn.disabled = false;
+      if (productsRefreshPending) {
+        productsRefreshPending = false;
+        loadProductsPage(true);
+      }
     }
   }
 
   async function loadCategoryProductsPage(reset = false) {
-    if (categoryProductsLoading) return;
-    if (reset) {
-      categoryProductsPage = 0;
-      categoryProducts = [];
+    if (categoryProductsLoading) {
+      if (reset) categoryProductsRefreshPending = true;
+      return;
     }
+    const requestVersion = ++categoryProductsRequestVersion;
+    const from = reset ? 0 : categoryProductsPage * PRODUCTS_PAGE_SIZE;
     categoryProductsLoading = true;
     elements.categoryProductsLoading.classList.remove('hidden');
     elements.loadMoreCategoryProductsBtn.disabled = true;
     try {
-      const from = categoryProductsPage * PRODUCTS_PAGE_SIZE;
       let query = supabase
         .from('products')
         .select('*', { count: 'exact' })
@@ -1269,8 +1296,9 @@
       const { data, error, count } = await query;
       if (error) throw error;
       const pageProducts = (data || []).filter(productAvailable);
+      if (requestVersion !== categoryProductsRequestVersion) return;
       categoryProducts = reset ? pageProducts : [...categoryProducts, ...pageProducts];
-      categoryProductsPage += 1;
+      categoryProductsPage = reset ? 1 : categoryProductsPage + 1;
       categoryProductsHasMore = count === null
         ? pageProducts.length === PRODUCTS_PAGE_SIZE
         : from + pageProducts.length < count;
@@ -1281,6 +1309,10 @@
       categoryProductsLoading = false;
       elements.categoryProductsLoading.classList.add('hidden');
       elements.loadMoreCategoryProductsBtn.disabled = false;
+      if (categoryProductsRefreshPending) {
+        categoryProductsRefreshPending = false;
+        loadCategoryProductsPage(true);
+      }
     }
   }
 
@@ -1546,6 +1578,94 @@
     return product?.image_url || '';
   }
 
+  function resolveProductImageUrl(imageUrl) {
+    const value = String(imageUrl || '').trim();
+    if (!value) return '';
+    if (/^https?:\/\//i.test(value)) return value;
+    if (!supabase?.storage) return value;
+    const path = value.replace(/^\/+/, '');
+    const { data } = supabase.storage.from('store-assets').getPublicUrl(path);
+    return data?.publicUrl || value;
+  }
+
+  async function loadOrderDetailsFromSupabase(orderId) {
+    if (!supabase || !orderId) return;
+    const requestVersion = ++orderDetailsRequestVersion;
+    const existingOrder = customerOrders.find(order =>
+      String(order.id) === String(orderId)
+    );
+    if (existingOrder?.source === 'prep_orders') return;
+    try {
+      await ensureSupabaseSession();
+      const { data: remoteOrder, error: orderError } = await supabase
+        .from('orders')
+        .select('*')
+        .eq('id', orderId)
+        .maybeSingle();
+      if (orderError) throw orderError;
+      if (!remoteOrder) return;
+      const latestOrder = customerOrders.find(order =>
+        String(order.id) === String(orderId)
+      );
+      if (latestOrder?.source === 'prep_orders') return;
+
+      const { data: orderItems, error: orderItemsError } = await supabase
+        .from('order_items')
+        .select('*')
+        .eq('order_id', orderId);
+      if (orderItemsError) throw orderItemsError;
+
+      const productIds = [...new Set((orderItems || [])
+        .map(item => item.product_id)
+        .filter(Boolean))];
+      let productImages = {};
+      if (productIds.length) {
+        const { data: productRows, error: productsError } = await supabase
+          .from('products')
+          .select('id,image_url')
+          .in('id', productIds);
+        if (productsError) throw productsError;
+        productImages = Object.fromEntries((productRows || []).map(product => [
+          String(product.id),
+          resolveProductImageUrl(product.image_url)
+        ]));
+      }
+
+      const items = (orderItems || []).map(item => ({
+        product_id: item.product_id,
+        name: item.product_name_snapshot || 'منتج',
+        qty: Number(item.quantity || 0),
+        price: Number(item.unit_price_snapshot || 0),
+        line_total: Number(item.line_total || 0),
+        image_url: productImages[String(item.product_id)] || ''
+      }));
+      const normalizedOrder = normalizeOrderRecord({
+        ...remoteOrder,
+        total: remoteOrder.total_amount ?? remoteOrder.total ?? 0,
+        phone: remoteOrder.customer_phone || '',
+        email: remoteOrder.customer_email || '',
+        customer_identifier: remoteOrder.customer_identifier || '',
+        items
+      });
+      if (requestVersion !== orderDetailsRequestVersion) return;
+      const currentOrder = customerOrders.find(order =>
+        String(order.id) === String(orderId)
+      );
+      if (currentOrder?.source === 'prep_orders') return;
+      customerOrders = [
+        { ...currentOrder, ...normalizedOrder },
+        ...customerOrders.filter(order => String(order.id) !== String(orderId))
+      ];
+      if (currentRoute === 'order-details') renderOrderDetails();
+    } catch (error) {
+      reportError(
+        'loadOrderDetailsFromSupabase',
+        error,
+        'تعذر تحميل عناصر الطلب من Supabase. تظهر البيانات المحفوظة على هذا الجهاز.'
+      );
+    }
+  }
+
   function orderTimeline(status, cancelReason) {
     const steps = [
       { key: 'new', label: 'تم استلام الطلب', detail: 'جديد / قيد المراجعة' },
@@ -1643,6 +1763,7 @@
             const image = orderItemImage(item);
             const qty = Number(item.qty || 0);
             const price = Number(item.price || 0);
+            const lineTotal = Number(item.line_total ?? price * qty);
             return `
               <div class="order-detail-item">
                 ${image
@@ -1652,7 +1773,7 @@
                   <strong>${esc(item.name || 'منتج')}</strong>
                   <span>الكمية: ${qty} × ${formatMoney(price)}</span>
                 </div>
-                <strong class="order-detail-item-total">${formatMoney(price * qty)}</strong>
+                <strong class="order-detail-item-total">${formatMoney(lineTotal)}</strong>
               </div>
             `;
           }).join('') : '<div class="order-detail-empty">لا توجد عناصر محفوظة لهذا الطلب.</div>'}
@@ -1776,11 +1897,12 @@
   }
 
   async function loadCustomerOrders() {
+    const requestVersion = ++customerOrdersRequestVersion;
     const localOrders = loadRecentOrders();
-    customerOrders = localOrders.map(normalizeOrderRecord);
-    renderOrders();
-    if (currentRoute === 'order-details') renderOrderDetails();
     if (!supabase) {
+      customerOrders = localOrders.map(normalizeOrderRecord);
+      renderOrders();
+      if (currentRoute === 'order-details') renderOrderDetails();
       return;
     }
 
@@ -1788,9 +1910,15 @@
       await ensureSupabaseSession();
       const identity = currentCustomerIdentity();
       const filters = [];
-      if (identity.email) filters.push(`customer_email.eq.${identity.email}`);
-      if (identity.phone) filters.push(`customer_phone.eq.${identity.phone}`);
-      if (identity.identifier) filters.push(`customer_identifier.eq.${identity.identifier}`);
+      const filterValues = new Set();
+      const addFilter = (column, value) => {
+        if (!value || filterValues.has(`${column}:${value}`)) return;
+        filterValues.add(`${column}:${value}`);
+        filters.push(`${column}.eq.${value}`);
+      };
+      addFilter('customer_email', identity.email);
+      addFilter('customer_phone', identity.phone);
+      addFilter('customer_identifier', identity.identifier);
       if (!filters.length) return;
 
       const { data: remoteOrders, error: ordersError } = await supabase
@@ -1802,25 +1930,27 @@
 
       const remoteWithItems = (remoteOrders || []).map(order => normalizeOrderRecord({
         ...order,
+        source: 'orders',
         total: order.total_amount ?? order.total ?? 0,
         phone: order.customer_phone || '',
         email: order.customer_email || '',
         customer_identifier: order.customer_identifier || '',
         items: Array.isArray(order.items) ? order.items : []
       }));
-      const merged = [...remoteWithItems, ...localOrders]
-        .filter((order, index, all) => all.findIndex(item => item.id === order.id) === index)
-        .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
-      customerOrders = merged;
+      if (requestVersion !== customerOrdersRequestVersion) return;
+      customerOrders = remoteWithItems;
       renderOrders();
-      if (currentRoute === 'order-details') renderOrderDetails();
+      if (currentRoute === 'order-details') {
+        renderOrderDetails();
+        loadOrderDetailsFromSupabase(currentOrderId);
+      }
     } catch (error) {
       console.warn('[Store] تعذر جلب الطلبات من orders، سيتم استخدام prep_orders', error);
-      await loadLegacyCustomerOrders(localOrders);
+      await loadLegacyCustomerOrders(requestVersion);
     }
   }
 
-  async function loadLegacyCustomerOrders(localOrders) {
+  async function loadLegacyCustomerOrders(requestVersion) {
     try {
       const session = await ensureSupabaseSession();
       const { data: remoteOrders, error: ordersError } = await supabase
@@ -1846,11 +1976,11 @@
 
       const remoteWithItems = filteredRemoteOrders.map(order => normalizeOrderRecord({
         ...order,
+        source: 'prep_orders',
         items: remoteItems.filter(item => item.prep_order_id === order.id)
       }));
-      const merged = [...remoteWithItems, ...localOrders]
-        .filter((order, index, all) => all.findIndex(item => item.id === order.id) === index);
-      customerOrders = merged;
+      if (requestVersion !== customerOrdersRequestVersion) return;
+      customerOrders = remoteWithItems;
       renderOrders();
       if (currentRoute === 'order-details') renderOrderDetails();
     } catch (error) {
@@ -1920,6 +2050,7 @@
       showView('order-details');
       renderOrderDetails();
       loadCustomerOrders();
+      loadOrderDetailsFromSupabase(currentOrderId);
     } else if (route === 'auth') {
       if (isRegisteredClient()) navigateTo('home');
       else showView('auth');
@@ -1978,27 +2109,87 @@
       await Promise.all(countRequests);
       renderCategories();
       renderAllCategories();
-      await loadProductsPage(true);
-      applyRoute();
     } catch (error) {
-      reportError('loadStoreData', error, 'تعذر تحميل المنتجات حالياً. تحقق من اتصالك وحاول مرة أخرى.');
-      elements.productsGrid.innerHTML = '';
-      elements.productsEmpty.classList.remove('hidden');
+      console.error('[Store] تعذر تحميل أقسام المتجر', error);
+    }
+    await loadProductsPage(true);
+    applyRoute();
+  }
+
+  function pickupDateForDay(dayOffset) {
+    const date = new Date();
+    date.setDate(date.getDate() + dayOffset);
+    date.setHours(0, 0, 0, 0);
+    return date;
+  }
+
+  function formatPickupInputValue(date) {
+    const pad = value => String(value).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+
+  function formatPickupHour(hour) {
+    const period = hour < 12 ? 'ص' : 'م';
+    const displayHour = hour % 12 || 12;
+    return `${displayHour}:00 ${period}`;
+  }
+
+  function renderPickupHours() {
+    const now = new Date();
+    const dayDate = pickupDateForDay(selectedPickupDay);
+    const hours = Array.from({ length: 15 }, (_, index) => index + 9);
+    elements.pickupHourOptions.innerHTML = hours.map(hour => {
+      const hourDate = new Date(dayDate);
+      hourDate.setHours(hour, 0, 0, 0);
+      const disabled = hourDate.getTime() <= now.getTime();
+      const selected = selectedPickupHour === hour;
+      return `
+        <button type="button" data-pickup-hour="${hour}"
+          aria-pressed="${selected}" ${disabled ? 'disabled' : ''}>
+          ${formatPickupHour(hour)}
+        </button>
+      `;
+    }).join('');
+  }
+
+  function updatePickupSelection() {
+    elements.pickupDayOptions.querySelectorAll('[data-pickup-day]').forEach(button => {
+      button.setAttribute('aria-pressed', String(Number(button.dataset.pickupDay) === selectedPickupDay));
+    });
+    renderPickupHours();
+    elements.pickupTime.value = '';
+    if (selectedPickupHour !== null) {
+      const date = pickupDateForDay(selectedPickupDay);
+      date.setHours(selectedPickupHour, 0, 0, 0);
+      elements.pickupTime.value = formatPickupInputValue(date);
     }
   }
 
-  function setPickupMinimum() {
+  function isValidPickupTime(value) {
+    const match = typeof value === 'string'
+      ? value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/)
+      : null;
+    if (!match) return false;
+    const [, year, month, day, hour, minute] = match.map(Number);
+    const date = new Date(year, month - 1, day, hour, minute, 0, 0);
     const now = new Date();
-    const tomorrow = new Date(now);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    tomorrow.setHours(23, 59, 0, 0);
-    const toLocalInputValue = date =>
-      new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-        .toISOString()
-        .slice(0, 16);
-    elements.pickupTime.min = toLocalInputValue(now);
-    elements.pickupTime.max = toLocalInputValue(tomorrow);
-    elements.pickupTime.step = '900';
+    const latestDate = pickupDateForDay(2);
+    latestDate.setHours(23, 59, 59, 999);
+    return date.getTime() > now.getTime() &&
+      date.getTime() <= latestDate.getTime() &&
+      date.getFullYear() === year &&
+      date.getMonth() === month - 1 &&
+      date.getDate() === day &&
+      hour >= 9 &&
+      hour <= 23 &&
+      minute === 0;
+  }
+
+  function setPickupMinimum() {
+    selectedPickupDay = 0;
+    selectedPickupHour = null;
+    elements.pickupTime.value = '';
+    updatePickupSelection();
   }
 
   function openCheckout() {
@@ -2029,7 +2220,7 @@
     const phone = form.phone.value.trim();
     const pickupTime = form.pickup_time.value;
     const notes = form.notes.value.trim();
-    if (!customerName || !phone || !pickupTime) {
+    if (!customerName || !phone || !isValidPickupTime(pickupTime)) {
       toast('يرجى إدخال الاسم ورقم الجوال ووقت الاستلام.', 'error');
       return;
     }
@@ -2062,8 +2253,29 @@
         .insert(ordersPayload)
         .select('*')
         .single();
-      if (ordersResult.error) throw ordersResult.error;
+      if (ordersResult.error) {
+        console.error('[Store] orders insert', ordersResult.error);
+        throw ordersResult.error;
+      }
       ordersId = ordersResult.data.id;
+
+      const orderItemsPayload = cart.map(item => ({
+        order_id: ordersId,
+        product_id: item.id,
+        product_name_snapshot: item.name,
+        unit_price_snapshot: Number(item.price || 0),
+        quantity: Number(item.qty || 0)
+      }));
+      const { error: orderItemsError } = await supabase
+        .from('order_items')
+        .insert(orderItemsPayload);
+      if (orderItemsError) {
+        console.error('[Store] order_items insert', orderItemsError);
+        const error = new Error('تعذر حفظ عناصر الطلب في Supabase.');
+        error.code = orderItemsError.code;
+        error.details = orderItemsError.details;
+        throw error;
+      }
 
       const orderPayload = {
         customer_name: customerName,
@@ -2098,6 +2310,7 @@
         ...ordersResult.data,
         ...order,
         id: ordersId,
+        source: 'orders',
         prep_order_id: order.id,
         pickup_time: pickupTime,
         status: 'new',
@@ -2151,6 +2364,13 @@
         if (rollbackError) console.error('[Store] تعذر حذف الطلب الجزئي', rollbackError);
       }
       if (ordersId) {
+        const { error: orderItemsRollbackError } = await supabase
+          .from('order_items')
+          .delete()
+          .eq('order_id', ordersId);
+        if (orderItemsRollbackError) {
+          console.error('[Store] تعذر حذف عناصر الطلب الجزئية', orderItemsRollbackError);
+        }
         const { error: rollbackError } = await supabase.from('orders').delete().eq('id', ordersId);
         if (rollbackError) console.error('[Store] تعذر حذف الطلب الجزئي من orders', rollbackError);
       }
@@ -2249,6 +2469,19 @@
     );
     elements.goCheckoutBtn.addEventListener('click', openCheckout);
     elements.checkoutForm.addEventListener('submit', submitOrder);
+    elements.pickupDayOptions.addEventListener('click', event => {
+      const button = event.target.closest('[data-pickup-day]');
+      if (!button) return;
+      selectedPickupDay = Number(button.dataset.pickupDay);
+      selectedPickupHour = null;
+      updatePickupSelection();
+    });
+    elements.pickupHourOptions.addEventListener('click', event => {
+      const button = event.target.closest('[data-pickup-hour]');
+      if (!button || button.disabled) return;
+      selectedPickupHour = Number(button.dataset.pickupHour);
+      updatePickupSelection();
+    });
     elements.loadMoreProductsBtn.addEventListener('click', () => loadProductsPage(false));
     elements.loadMoreCategoryProductsBtn.addEventListener('click', () => loadCategoryProductsPage(false));
     elements.promoVideoPlayer.addEventListener('ended', handlePromoVideoEnded);
@@ -2261,10 +2494,17 @@
           ['orders', 'order-details'].includes(currentRoute)) {
         loadCustomerOrders();
       }
+      if (document.visibilityState === 'visible' &&
+          ['home', 'category'].includes(currentRoute)) {
+        refreshStoreProducts();
+      }
     });
     window.addEventListener('focus', () => {
       if (['orders', 'order-details'].includes(currentRoute)) {
         loadCustomerOrders();
+      }
+      if (['home', 'category'].includes(currentRoute)) {
+        refreshStoreProducts();
       }
     });
     window.addEventListener('hashchange', applyRoute);
@@ -2274,20 +2514,91 @@
     if (!supabase || orderRealtimeChannel || !supabase.channel) return;
     try {
       orderRealtimeChannel = supabase
-        .channel('orders-status-changes')
+        .channel('store-realtime')
         .on('postgres_changes', {
           event: '*',
           schema: 'public',
           table: 'orders'
-        }, () => {
-          if (['orders', 'order-details'].includes(currentRoute)) {
-            loadCustomerOrders();
-          }
+        }, payload => {
+          handleRealtimeOrderChange('orders', payload);
         })
-        .subscribe();
+        .on('postgres_changes', {
+          event: '*',
+          schema: 'public',
+          table: 'prep_orders'
+        }, payload => {
+          handleRealtimeOrderChange('prep_orders', payload);
+        })
+        .on('postgres_changes', {
+          event: '*',
+          schema: 'public',
+          table: 'products'
+        }, () => {
+          refreshStoreProducts();
+        })
+        .subscribe((status, error) => {
+          if (status === 'SUBSCRIBED') {
+            console.info('[Store] تم تفعيل Supabase Realtime');
+            return;
+          }
+          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            console.error('[Store] تعذر الاتصال بـ Supabase Realtime', {
+              status,
+              error
+            });
+            orderRealtimeChannel = null;
+          }
+        });
     } catch (error) {
       console.warn('[Store] تعذر تفعيل تحديث الطلبات اللحظي', error);
       orderRealtimeChannel = null;
+    }
+
+  }
+
+  function handleRealtimeOrderChange(source, payload) {
+    const orderId = payload?.new?.id || payload?.old?.id;
+    console.debug('[Store] Realtime order update', {
+      orderId,
+      source
+    });
+    if (!orderId) return;
+
+    const nextStatus = payload?.new?.status;
+    if (!nextStatus) return;
+
+    const existingOrder = customerOrders.find(order =>
+      String(order.id) === String(orderId) &&
+      order.source === source
+    );
+    if (!existingOrder) {
+      if (source === 'orders' && ['orders', 'order-details'].includes(currentRoute)) {
+        loadCustomerOrders();
+      }
+      return;
+    }
+
+    const normalizedStatus = normalizeOrderStatus(nextStatus);
+    customerOrders = customerOrders.map(order =>
+      String(order.id) === String(orderId) && order.source === existingOrder.source
+        ? {
+            ...order,
+            status: normalizedStatus,
+            cancel_reason: payload?.new?.cancel_reason ||
+              payload?.new?.cancellation_reason ||
+              order.cancel_reason ||
+              ''
+          }
+        : order
+    );
+    renderOrders();
+    if (currentRoute === 'order-details') renderOrderDetails();
+  }
+
+  function refreshStoreProducts() {
+    loadProductsPage(true);
+    if (currentRoute === 'category') {
+      loadCategoryProductsPage(true);
     }
   }
 

@@ -917,6 +917,58 @@ img { display: block; max-width: 100%; }
   border-color: var(--primary);
   box-shadow: 0 0 0 3px rgba(15,81,50,.16);
 }
+.pickup-selector {
+  width: 100%;
+  min-width: 0;
+  padding: .75rem;
+  border: 1px solid #25483a;
+  border-radius: .72rem;
+  background: #10251e;
+  color: #edf7f2;
+}
+.pickup-day-options,
+.pickup-hour-options {
+  display: grid;
+  gap: .45rem;
+  min-width: 0;
+}
+.pickup-day-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: .65rem;
+}
+.pickup-hour-options {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.pickup-day-options button,
+.pickup-hour-options button {
+  min-width: 0;
+  padding: .55rem .35rem;
+  border: 1px solid #36594d;
+  border-radius: .55rem;
+  background: #19352d;
+  color: #dcece6;
+  font-size: .78rem;
+  font-weight: 700;
+  line-height: 1.25;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+.pickup-day-options button[aria-pressed='true'],
+.pickup-hour-options button[aria-pressed='true'] {
+  border-color: #34d399;
+  background: #10b981;
+  color: #062b20;
+}
+.pickup-hour-options button:disabled {
+  border-color: #2b443c;
+  background: #162923;
+  color: #71877f;
+  opacity: .55;
+}
+.pickup-day-options button:focus-visible,
+.pickup-hour-options button:focus-visible {
+  outline: 2px solid #34d399;
+  outline-offset: 2px;
+}
 .checkout-summary {
   display: flex;
   justify-content: space-between;

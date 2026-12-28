@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="store.css" />
   <link rel="manifest" href="./manifest.json" />
   <meta name="theme-color" content="#0F3D2E" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="ريال البركة" />
@@ -309,8 +310,16 @@
         </label>
         <label>
           <span>وقت الاستلام المحدد <b>*</b></span>
-          <input id="pickupTime" name="pickup_time" type="datetime-local" step="900" required />
-          <small>اختر وقتاً من اليوم أو اليوم التالي للاستلام من فرع الدمام.</small>
+          <div class="pickup-selector">
+            <div id="pickupDayOptions" class="pickup-day-options" role="group" aria-label="اختر يوم الاستلام">
+              <button type="button" data-pickup-day="0" aria-pressed="false">اليوم</button>
+              <button type="button" data-pickup-day="1" aria-pressed="false">غداً</button>
+              <button type="button" data-pickup-day="2" aria-pressed="false">بعد غد</button>
+            </div>
+            <div id="pickupHourOptions" class="pickup-hour-options" role="group" aria-label="اختر ساعة الاستلام"></div>
+          </div>
+          <input id="pickupTime" name="pickup_time" type="hidden" required />
+          <small>اختر اليوم والساعة للاستلام من فرع الدمام.</small>
         </label>
         <label>
           <span>ملاحظات</span>

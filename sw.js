@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ryal-brka-dammam-v7';
+const CACHE_NAME = 'ryal-brka-dammam-v8';
 const APP_SHELL = [
   './index.html',
   './store.html',
